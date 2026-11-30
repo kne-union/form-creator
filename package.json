@@ -1,6 +1,6 @@
 {
   "name": "@kne/form-creator",
-  "version": "0.1.28",
+  "version": "0.1.29",
   "description": "配置式表单搭建组件，产出 Schema 并用 @kne/form-info 渲染",
   "syntax": {
     "esmodules": true
@@ -72,7 +72,7 @@
     ]
   },
   "peerDependencies": {
-    "@kne/form-info": ">=0.1.30",
+    "@kne/form-info": ">=0.1.32",
     "@kne/info-page": ">=0.2.19",
     "@kne/react-form-antd": ">=4.1.14",
     "@kne/remote-loader": ">=1.4.0",

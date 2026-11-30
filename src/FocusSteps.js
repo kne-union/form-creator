@@ -54,8 +54,21 @@ const FocusStepsActions = ({ items, current, formatMessage, onChange }) => {
     }
     setLoading(true);
     try {
-      if (await validateFieldsByName(openApi, getStepFieldNames(items[current]))) {
+      const names = getStepFieldNames(items[current]);
+      // validateFieldsByName 失败时会滚到首个错字段（同提交 ScrollToError）；旧版 form-info 无此行为时下方兜底
+      if (await validateFieldsByName(openApi, names)) {
         onChange(current + 1);
+        return;
+      }
+      const firstInvalid = names.find(name => {
+        const field = openApi?.getField?.({ name });
+        return field && field.isPass === false;
+      });
+      const el = firstInvalid ? openApi?.getField?.({ name: firstInvalid })?.fieldRef?.current : null;
+      if (el && typeof el.scrollIntoView === 'function') {
+        requestAnimationFrame(() => {
+          el.scrollIntoView();
+        });
       }
     } finally {
       setLoading(false);
@@ -90,10 +103,15 @@ const FocusStepsActions = ({ items, current, formatMessage, onChange }) => {
  * 并用自绘底部操作区替换 form-info 的链接式上一步 / 下一步；提交失败跳错步、重置仍由 form-info Steps 负责。
  */
 const FocusSteps = ({ items = [], formatMessage, stepsClassName, ...props }) => {
+  const { openApi } = useFormContext() || {};
   const [current, setCurrent] = useState(0);
   const headerRef = useRef(null);
   const mountedRef = useRef(false);
   const safeCurrent = Math.min(current, Math.max(items.length - 1, 0));
+  const currentRef = useRef(safeCurrent);
+  currentRef.current = safeCurrent;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
   const stepTitle = index => items[index]?.title || formatMessage({ id: 'untitledStep' }, { index: index + 1 });
 
   useEffect(() => {
@@ -106,6 +124,35 @@ const FocusSteps = ({ items = [], formatMessage, stepsClassName, ...props }) => 
       node.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }, [safeCurrent]);
+
+  // 提交失败时：若当前步字段有错则强制留在当前步，避免误跳到后续错步
+  useEffect(() => {
+    const emitter = openApi?.emitter;
+    if (!emitter?.addListener) {
+      return undefined;
+    }
+    const stayIfCurrentHasError = errors => {
+      const step = itemsRef.current[currentRef.current];
+      const names = new Set(getStepFieldNames(step));
+      if (!names.size) {
+        return;
+      }
+      const currentHasError = (errors || []).some(item => names.has(item?.name) || names.has(item?.groupName));
+      if (currentHasError) {
+        setCurrent(currentRef.current);
+      }
+    };
+    const errorSub = emitter.addListener('form:submit:error', stayIfCurrentHasError);
+    const completeSub = emitter.addListener('form:submit:complete', ({ isPass, errors } = {}) => {
+      if (!isPass) {
+        stayIfCurrentHasError(errors);
+      }
+    });
+    return () => {
+      errorSub?.remove?.();
+      completeSub?.remove?.();
+    };
+  }, [openApi]);
 
   const focusItems = items.map((item, index) => {
     if (index !== safeCurrent) {
@@ -120,7 +167,7 @@ const FocusSteps = ({ items = [], formatMessage, stepsClassName, ...props }) => 
       ),
       children: (
         <>
-          {item.children != null ? item.children : <FormInfo column={item.column} gap={item.gap} list={item.list || []} />}
+          {item.children != null ? item.children : <FormInfo column={item.column} gap={item.gap} list={item.list || []} className={item.className} />}
           <FocusStepsActions items={items} current={safeCurrent} formatMessage={formatMessage} onChange={setCurrent} />
         </>
       )

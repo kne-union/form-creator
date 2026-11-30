@@ -308,6 +308,8 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
     }
     case 'steps': {
       const isFocusSteps = block.stepsStyle === 'focus';
+      // 与 formInfo 一致：block.showIndex（或 step 上覆盖）时给题干加序号
+      const blockShowIndex = !!block.showIndex;
       return withBlockLayout(
         createElement(isFocusSteps ? FocusSteps : Steps, {
           key: block.id,
@@ -319,10 +321,12 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
           prevIcon: createElement(ArrowLeftOutlined),
           nextIcon: createElement(ArrowRightOutlined),
           items: (block.items || []).map(step => {
-            const entries = renderFieldEntries(step.list, preview, fieldRenderOpts);
+            const showIndex = step.showIndex != null ? !!step.showIndex : blockShowIndex;
+            const entries = renderFieldEntries(step.list, preview, { ...fieldRenderOpts, showIndex });
             const nested = renderChildBlocks(step.blocks || [], nextCtx);
             const fieldNames = [...(step.list || []).filter(field => field && !field.hidden && field.name).map(field => field.name), ...collectBlockFieldNames(step.blocks || [])];
             const hasConditional = entries.some(entry => entry.visibleWhen);
+            const indexClassName = showIndex ? style['form-info-show-index'] : null;
             if (nested.length || hasConditional) {
               return {
                 key: step.id,
@@ -330,7 +334,12 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
                 column: step.column,
                 gap: block.gap,
                 fieldNames,
-                children: createElement(Fragment, { key: `${step.id}-body` }, entries.length ? createFieldsFormInfo({ key: `${step.id}-fields`, column: step.column, gap: block.gap }, entries, [], knownNames) : null, ...nested)
+                children: createElement(
+                  Fragment,
+                  { key: `${step.id}-body` },
+                  entries.length ? createFieldsFormInfo({ key: `${step.id}-fields`, column: step.column, gap: block.gap, className: indexClassName }, entries, [], knownNames) : null,
+                  ...nested
+                )
               };
             }
             return {
@@ -339,6 +348,7 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
               column: step.column,
               gap: block.gap,
               list: entries.map(entry => entry.element),
+              className: indexClassName,
               fieldNames
             };
           })
