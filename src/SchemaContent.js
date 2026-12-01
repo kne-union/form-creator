@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 import { Empty } from 'antd';
+import { CheckOutlined } from '@ant-design/icons';
 import { useIntl } from '@kne/react-intl';
 import { useIsMobile } from '@kne/responsive-utils';
 import InfoPage from '@kne/info-page';
@@ -8,7 +9,219 @@ import { formatFieldDisplayValue } from './formatDisplayValue';
 import { MAX_BLOCK_DEPTH, hasRenderableContent, normalizeSchema, supportsItemBlocks } from './schema';
 import { localizeSchema } from './localeText';
 import { collectTriggerNames, evaluateVisibleWhen } from './fieldCondition';
+import { fieldDisplayIndex, resolveIndexContext, resolveStepIndexContext } from './fieldIndex';
 import style from './style.module.scss';
+
+const isMatrixChoiceSelected = (cellValue, optionValue) => {
+  if (Array.isArray(cellValue)) {
+    return cellValue.some(item => item === optionValue || (item && typeof item === 'object' && (item.value === optionValue || item.id === optionValue)));
+  }
+  if (cellValue && typeof cellValue === 'object') {
+    return cellValue.value === optionValue || cellValue.id === optionValue;
+  }
+  return cellValue === optionValue;
+};
+
+/** 只读矩阵：对齐填写态 MatrixScale 的表头 + 行列网格，而不是摊成普通字段列表 */
+const renderMatrixScaleContent = (block, matrixData, formatMessage, isMobile) => {
+  const layout = block.layout === 'columns' || block.layout === 'field' ? block.layout : 'options';
+  const fieldType = block.fieldType || 'RadioGroup';
+  const rows = (block.rows || []).filter(row => row && row.name != null && String(row.name).trim());
+  if (!rows.length) {
+    return null;
+  }
+
+  const emptyText = formatMessage({ id: 'schemaContentEmptyValue' });
+  const rowTitle = block.rowTitle || '';
+
+  if (layout === 'options') {
+    const options = (block.options || []).filter(option => option && (option.value != null || option.label != null));
+    const optionCount = Math.max(options.length, 1);
+    const formatRowValue = rowValue =>
+      formatFieldValue(
+        {
+          type: fieldType,
+          props: { options: block.options || [] }
+        },
+        rowValue,
+        formatMessage
+      ) || emptyText;
+
+    if (isMobile || !options.length) {
+      return (
+        <div className={[style['schema-content-matrix'], style['is-mobile']].join(' ')}>
+          {rows.map(row => {
+            const rowName = String(row.name).trim();
+            return (
+              <div key={rowName} className={style['schema-content-matrix-mobile-row']}>
+                <div className={style['schema-content-matrix-mobile-label']}>{row.label || rowName}</div>
+                <div className={style['schema-content-matrix-mobile-value']}>{formatRowValue(matrixData?.[rowName])}</div>
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    return (
+      <div className={[style['schema-content-matrix'], style['is-choice']].join(' ')}>
+        <div className={style['schema-content-matrix-inner']} style={{ '--matrix-scale-option-count': optionCount }}>
+          <div className={style['schema-content-matrix-header']}>
+            <div className={style['schema-content-matrix-row-title']}>{rowTitle}</div>
+            {options.map(option => (
+              <div key={String(option.value)} className={style['schema-content-matrix-option-title']}>
+                {option.label ?? String(option.value)}
+              </div>
+            ))}
+          </div>
+          {rows.map(row => {
+            const rowName = String(row.name).trim();
+            const rowValue = matrixData?.[rowName];
+            return (
+              <div key={rowName} className={style['schema-content-matrix-row']}>
+                <div className={style['schema-content-matrix-row-label']}>{row.label || rowName}</div>
+                {options.map(option => {
+                  const selected = isMatrixChoiceSelected(rowValue, option.value);
+                  return (
+                    <div key={String(option.value)} className={[style['schema-content-matrix-cell'], selected ? style['is-selected'] : null].filter(Boolean).join(' ')}>
+                      {selected ? <CheckOutlined /> : null}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  if (layout === 'columns') {
+    const columns = (block.columns || []).filter(column => column && column.name != null && String(column.name).trim());
+    const optionCount = Math.max(columns.length, 1);
+    const formatCell = value =>
+      formatFieldValue(
+        {
+          type: fieldType,
+          props: {}
+        },
+        value,
+        formatMessage
+      ) || emptyText;
+
+    if (isMobile || !columns.length) {
+      return (
+        <div className={[style['schema-content-matrix'], style['is-mobile']].join(' ')}>
+          {rows.map(row => {
+            const rowName = String(row.name).trim();
+            const rowData = matrixData?.[rowName] || {};
+            return (
+              <div key={rowName} className={style['schema-content-matrix-mobile-row']}>
+                <div className={style['schema-content-matrix-mobile-label']}>{row.label || rowName}</div>
+                {columns.length
+                  ? columns.map(column => {
+                      const columnName = String(column.name).trim();
+                      return (
+                        <div key={columnName} className={style['schema-content-matrix-mobile-cell']}>
+                          <span className={style['schema-content-matrix-mobile-cell-label']}>{column.label || columnName}：</span>
+                          <span>{formatCell(rowData?.[columnName])}</span>
+                        </div>
+                      );
+                    })
+                  : null}
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    return (
+      <div className={style['schema-content-matrix']}>
+        <div className={style['schema-content-matrix-inner']} style={{ '--matrix-scale-option-count': optionCount }}>
+          <div className={style['schema-content-matrix-header']}>
+            <div className={style['schema-content-matrix-row-title']}>{rowTitle}</div>
+            {columns.map(column => (
+              <div key={String(column.name)} className={style['schema-content-matrix-option-title']}>
+                {column.label || String(column.name)}
+              </div>
+            ))}
+          </div>
+          {rows.map(row => {
+            const rowName = String(row.name).trim();
+            const rowData = matrixData?.[rowName] || {};
+            return (
+              <div key={rowName} className={[style['schema-content-matrix-row'], style['is-cells']].join(' ')}>
+                <div className={style['schema-content-matrix-row-label']}>{row.label || rowName}</div>
+                {columns.map(column => {
+                  const columnName = String(column.name).trim();
+                  return (
+                    <div key={columnName} className={style['schema-content-matrix-cell']}>
+                      {formatCell(rowData?.[columnName])}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  // field：每行一个值，仍保留行标题列的矩阵观感
+  return (
+    <div className={[style['schema-content-matrix'], isMobile ? style['is-mobile'] : null].filter(Boolean).join(' ')}>
+      {isMobile ? (
+        rows.map(row => {
+          const rowName = String(row.name).trim();
+          const text =
+            formatFieldValue(
+              {
+                type: fieldType,
+                props: {}
+              },
+              matrixData?.[rowName],
+              formatMessage
+            ) || emptyText;
+          return (
+            <div key={rowName} className={style['schema-content-matrix-mobile-row']}>
+              <div className={style['schema-content-matrix-mobile-label']}>{row.label || rowName}</div>
+              <div className={style['schema-content-matrix-mobile-value']}>{text}</div>
+            </div>
+          );
+        })
+      ) : (
+        <div className={style['schema-content-matrix-inner']} style={{ '--matrix-scale-option-count': 1 }}>
+          {rowTitle ? (
+            <div className={style['schema-content-matrix-header']}>
+              <div className={style['schema-content-matrix-row-title']}>{rowTitle}</div>
+              <div className={style['schema-content-matrix-option-title']} />
+            </div>
+          ) : null}
+          {rows.map(row => {
+            const rowName = String(row.name).trim();
+            const text =
+              formatFieldValue(
+                {
+                  type: fieldType,
+                  props: {}
+                },
+                matrixData?.[rowName],
+                formatMessage
+              ) || emptyText;
+            return (
+              <div key={rowName} className={[style['schema-content-matrix-row'], style['is-cells']].join(' ')}>
+                <div className={style['schema-content-matrix-row-label']}>{row.label || rowName}</div>
+                <div className={style['schema-content-matrix-cell']}>{text}</div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
 
 const getByPath = (data, path) => {
   if (data == null || path == null || path === '') {
@@ -35,12 +248,13 @@ const formatFieldValue = (field, value, formatMessage) => formatFieldDisplayValu
  * 问卷题干往往很长：不用 InfoPage Content 的横向 label 列宽对齐（minWidth），
  * 改为 label 在上、值在下，避免窄栏（如弹窗双栏预览）被撑乱。
  */
-const renderFieldsContent = (fields, data, formatMessage, column, { showIndex = false, isFieldVisible } = {}) => {
+const renderFieldsContent = (fields, data, formatMessage, column, { indexMap = null, isFieldVisible } = {}) => {
   const list = (fields || [])
     .filter(field => field && !field.hidden && field.name && (!isFieldVisible || isFieldVisible(field)))
-    .map((field, index) => {
+    .map(field => {
       const baseLabel = field.label || field.name;
-      const label = showIndex ? `${index + 1}. ${baseLabel}` : baseLabel;
+      const displayIndex = fieldDisplayIndex(indexMap, field);
+      const label = displayIndex != null ? `${displayIndex}. ${baseLabel}` : baseLabel;
       return {
         label,
         content: formatFieldValue(field, getByPath(data, field.name), formatMessage),
@@ -80,8 +294,9 @@ const resolveListItemTitle = (block, item, index, formatMessage) => {
       // ignore bad itemTitle
     }
   }
-  const head = (block.itemBlocks || []).find(child => child && (child.title || child.label));
-  if (head) {
+  // 只有列表自身没有字段、首个子块即项头时才借用其标题；否则会把「时间窗口」等子块标题误当成项标题
+  const head = (block.list || []).length ? null : (block.itemBlocks || [])[0];
+  if (head && (head.title || head.label)) {
     return { title: head.title || head.label, titleFromItemBlockId: head.id };
   }
   return { title: formatMessage({ id: 'schemaContentItemIndex' }, { index: index + 1 }), titleFromItemBlockId: null };
@@ -93,7 +308,8 @@ const renderBlock = (block, data, ctx) => {
     return null;
   }
 
-  const nextCtx = { ...ctx, depth: depth + 1 };
+  const indexCtx = resolveIndexContext(block, ctx);
+  const nextCtx = { ...ctx, depth: depth + 1, indexMap: indexCtx.indexMap, indexEnabled: indexCtx.indexEnabled };
   const bordered = isMobile ? false : block.bordered || undefined;
   const partProps = {
     key: block.id,
@@ -102,12 +318,13 @@ const renderBlock = (block, data, ctx) => {
     bordered,
     className: depth === 0 ? InfoPage.partRootClassName : undefined
   };
+  const fieldIndexOpts = { indexMap: indexCtx.indexMap, isFieldVisible };
 
   switch (block.kind) {
     case 'formInfo': {
       return (
         <InfoPage.Part {...partProps}>
-          {renderFieldsContent(block.list, data, formatMessage, block.column, { showIndex: !!block.showIndex, isFieldVisible })}
+          {renderFieldsContent(block.list, data, formatMessage, block.column, fieldIndexOpts)}
           {renderBlockList(block.blocks, data, nextCtx)}
         </InfoPage.Part>
       );
@@ -117,7 +334,7 @@ const renderBlock = (block, data, ctx) => {
       const nestedData = name ? getByPath(data, name) || {} : data;
       return (
         <InfoPage.Part {...partProps}>
-          {renderFieldsContent(block.list, nestedData, formatMessage, block.column, { isFieldVisible })}
+          {renderFieldsContent(block.list, nestedData, formatMessage, block.column, fieldIndexOpts)}
           {renderBlockList(block.blocks, nestedData, nextCtx)}
         </InfoPage.Part>
       );
@@ -130,19 +347,26 @@ const renderBlock = (block, data, ctx) => {
       const rows = Array.isArray(items) ? items : [];
       return (
         <InfoPage.Part {...partProps}>
-          {rows.length
-            ? rows.map((item, index) => {
+          {rows.length ? (
+            <div className={style['schema-content-list-items']}>
+              {rows.map((item, index) => {
                 const { title: itemTitle, titleFromItemBlockId } = resolveListItemTitle(block, item || {}, index, formatMessage);
+                // 标题已提到列表项头部，原 itemBlock 只剩字段：去掉边框，避免留下无标题空框
                 const itemBlocks =
-                  supportsItemBlocks(block.kind) && titleFromItemBlockId ? (block.itemBlocks || []).map(child => (child && child.id === titleFromItemBlockId ? { ...child, title: undefined, label: undefined } : child)) : block.itemBlocks;
+                  supportsItemBlocks(block.kind) && titleFromItemBlockId
+                    ? (block.itemBlocks || []).map(child => (child && child.id === titleFromItemBlockId ? { ...child, title: undefined, label: undefined, bordered: false } : child))
+                    : block.itemBlocks;
                 return (
-                  <InfoPage.Part key={`${block.id}-${index}`} title={itemTitle} bordered={false}>
-                    {renderFieldsContent(block.list, item || {}, formatMessage, 2)}
+                  <InfoPage.Part key={`${block.id}-${index}`} className={style['schema-content-list-item']} title={itemTitle} bordered={false}>
+                    {renderFieldsContent(block.list, item || {}, formatMessage, 2, fieldIndexOpts)}
                     {supportsItemBlocks(block.kind) ? renderBlockList(itemBlocks, item || {}, nextCtx) : null}
                   </InfoPage.Part>
                 );
-              })
-            : formatMessage({ id: 'schemaContentEmptyValue' })}
+              })}
+            </div>
+          ) : (
+            formatMessage({ id: 'schemaContentEmptyValue' })
+          )}
         </InfoPage.Part>
       );
     }
@@ -166,16 +390,66 @@ const renderBlock = (block, data, ctx) => {
         </InfoPage.Part>
       );
     }
-    case 'steps': {
+    case 'matrixScale': {
+      const name = block.name != null && String(block.name).trim() ? String(block.name).trim() : '';
+      if (!name) {
+        return null;
+      }
+      const matrixData = getByPath(data, name) || {};
+      const content = renderMatrixScaleContent(block, matrixData, formatMessage, isMobile);
+      const title = block.title || block.label || undefined;
+      // 矩阵表头已展示 rowTitle，Part 副标题不再重复挂它
+      const subtitle = block.subtitle || undefined;
+      if (!content && !title && !subtitle) {
+        return null;
+      }
       return (
-        <Fragment key={block.id}>
-          {(block.items || []).map(step => (
-            <InfoPage.Part key={step.id} title={step.title || undefined} bordered={bordered}>
-              {renderFieldsContent(step.list, data, formatMessage, step.column || 2, { isFieldVisible })}
-              {renderBlockList(step.blocks, data, nextCtx)}
-            </InfoPage.Part>
-          ))}
-        </Fragment>
+        <InfoPage.Part {...partProps} title={title} subtitle={subtitle}>
+          {content}
+        </InfoPage.Part>
+      );
+    }
+    case 'steps': {
+      const items = block.items || [];
+      const total = items.length;
+      const isFocus = block.stepsStyle === 'focus';
+      const blockShowIndex = !!block.showIndex;
+      return (
+        <div key={block.id} className={style['schema-content-steps']}>
+          {items.map((step, index) => {
+            const stepTitle = step.title || formatMessage({ id: 'untitledStep' }, { index: index + 1 });
+            const stepIndexCtx = resolveStepIndexContext(step, blockShowIndex);
+            const stepCtx = { ...nextCtx, indexMap: stepIndexCtx.indexMap, indexEnabled: stepIndexCtx.indexEnabled };
+            const body = (
+              <>
+                {renderFieldsContent(step.list, data, formatMessage, step.column || 1, { indexMap: stepIndexCtx.indexMap, isFieldVisible })}
+                {renderBlockList(step.blocks, data, stepCtx)}
+              </>
+            );
+            if (isFocus) {
+              return (
+                <section key={step.id || index} className={style['schema-content-step']}>
+                  <div className={style['steps-focus-header']}>
+                    <div className={style['steps-focus-meta']}>
+                      <span className={style['steps-focus-count']}>
+                        <span className={style['steps-focus-count-current']}>{String(index + 1).padStart(2, '0')}</span>
+                        <span className={style['steps-focus-count-total']}>/ {String(total).padStart(2, '0')}</span>
+                      </span>
+                    </div>
+                    <div className={style['steps-focus-title']}>{stepTitle}</div>
+                    {step.subtitle ? <div className={style['schema-content-step-subtitle']}>{step.subtitle}</div> : null}
+                  </div>
+                  <div className={style['schema-content-step-body']}>{body}</div>
+                </section>
+              );
+            }
+            return (
+              <InfoPage.Part key={step.id || index} title={stepTitle} subtitle={step.subtitle || undefined} bordered={bordered}>
+                {body}
+              </InfoPage.Part>
+            );
+          })}
+        </div>
       );
     }
     case 'choice': {
@@ -189,7 +463,7 @@ const renderBlock = (block, data, ctx) => {
         <InfoPage.Part {...partProps}>
           {visibleOptions.map(option => (
             <InfoPage.Part key={option.id} title={option.title || undefined} bordered={false}>
-              {renderFieldsContent(option.list, data, formatMessage, block.column, { isFieldVisible })}
+              {renderFieldsContent(option.list, data, formatMessage, block.column, fieldIndexOpts)}
               {renderBlockList(option.blocks, data, nextCtx)}
             </InfoPage.Part>
           ))}

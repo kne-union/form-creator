@@ -142,6 +142,9 @@ const BlockConfigFields = ({ kind }) => {
       'layout',
       <Select key="stepsStyle" name="stepsStyle" label={formatMessage({ id: 'stepsStyle' })} options={STEPS_STYLES.map(value => ({ label: formatMessage({ id: `stepsStyle_${value}` }), value }))} />,
       borderedCheckbox,
+      <Checkbox key="showIndex" name="showIndex">
+        {formatMessage({ id: 'blockShowIndex' })}
+      </Checkbox>,
       <Checkbox key="autoStep" name="autoStep">
         {formatMessage({ id: 'blockAutoStep' })}
       </Checkbox>
