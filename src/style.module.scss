@@ -226,7 +226,91 @@
     .part.part-level-root > .ant-card-head .ant-card-head-title > .part-title-sub {
       padding-left: $title-l1-bar-width + $title-marker-gap;
     }
+
+    /*
+     * 嵌套 Part 不逐层缩进：info-page 给内层 head/body 加 padding-left:24px，多层嵌套会一路右移。
+     * 层级靠标题圆点区分即可；:not(#_) 提权以压过 info-page 的选择器。
+     */
+    .part .part:not(#_) > .ant-card-head {
+      min-height: auto;
+      padding: 0;
+    }
+
+    .part .part:not(#_) > .ant-card-body {
+      padding: 12px 0 0;
+    }
+
+    // 卡中卡拍平（对齐 form-info）：内层 bordered 只保留标题层级，不再叠边框/底色
+    .part .part.bordered:not(#_) {
+      padding: 0;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+
+      > .ant-card-head {
+        border-bottom: none;
+        border-radius: 0;
+        background: transparent;
+      }
+    }
+
+    // 无标题的嵌套块只是字段容器，不留头部空白
+    .part .part.no-title:not(#_) > .ant-card-body {
+      padding-top: 0;
+    }
   }
+}
+
+/* 字段区与其后的嵌套块之间留距（无标题嵌套块否则会贴着上一行值） */
+.schema-content-fields + :global(.part),
+.schema-content-fields + .schema-content-list-items {
+  margin-top: 16px;
+}
+
+/* 同级嵌套块之间留距，避免上一块的值与下一块标题贴在一起 */
+.schema-content :global(.part .part + .part):not(#_) {
+  margin-top: 16px;
+}
+
+/* 列表项：浅底分组卡区分「第 N 项」，再嵌套一层时改白底以拉开层次 */
+.schema-content-list-items {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.schema-content .schema-content-list-item:global(.part.ant-card):not(#_) {
+  padding: 12px 16px 16px;
+  border: 1px solid var(--bg-color-grey-3, #f0f0f0);
+  border-radius: var(--radius-default, 8px);
+  background: var(--bg-color-grey-1, #fafafa);
+  box-shadow: none;
+
+  > :global(.ant-card-head) {
+    min-height: auto;
+    padding: 0;
+    border-bottom: none;
+    background: transparent;
+  }
+
+  > :global(.ant-card-body) {
+    padding: 12px 0 0;
+  }
+
+  &:global(.no-title) > :global(.ant-card-body) {
+    padding-top: 0;
+  }
+
+  @include resp.mobile-container {
+    padding: 10px 12px 12px;
+  }
+}
+
+.schema-content .schema-content-list-item .schema-content-list-item:global(.part.ant-card):not(#_) {
+  background: #fff;
 }
 
 .schema-content-fields {
@@ -290,6 +374,174 @@
 
 .schema-content-file-name {
   word-break: break-all;
+}
+
+/* SchemaContent 只读矩阵：对齐 form-info MatrixScale 的表头 + 行列网格 */
+.schema-content-matrix {
+  --matrix-scale-title-width: 160px;
+  --matrix-scale-option-min-width: 96px;
+  width: 100%;
+  min-width: 0;
+}
+
+.schema-content-matrix-inner {
+  --matrix-scale-columns: var(--matrix-scale-title-width) repeat(var(--matrix-scale-option-count, 1), minmax(var(--matrix-scale-option-min-width), 1fr));
+  --matrix-scale-min-width: calc(var(--matrix-scale-title-width) + var(--matrix-scale-option-count, 1) * var(--matrix-scale-option-min-width));
+  border: solid 1px var(--bg-color-grey-3);
+  border-radius: var(--radius-default, 8px);
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  box-sizing: border-box;
+}
+
+.schema-content-matrix-header {
+  display: grid;
+  grid-template-columns: var(--matrix-scale-columns);
+  min-width: var(--matrix-scale-min-width);
+  background: var(--bg-color-grey-1, #fafafa);
+  border-bottom: solid 1px var(--bg-color-grey-3);
+  color: var(--font-color-grey);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.schema-content-matrix-row-title,
+.schema-content-matrix-option-title {
+  padding: 8px 12px;
+}
+
+.schema-content-matrix-row-title {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: inherit;
+}
+
+.schema-content-matrix.is-choice .schema-content-matrix-option-title {
+  text-align: center;
+}
+
+.schema-content-matrix-row {
+  display: grid;
+  grid-template-columns: var(--matrix-scale-columns);
+  min-width: var(--matrix-scale-min-width);
+  align-items: stretch;
+  background: #fff;
+
+  &:not(:last-child) {
+    border-bottom: solid 1px var(--bg-color-grey-3);
+  }
+}
+
+.schema-content-matrix-row-label {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding: 12px;
+  background: inherit;
+  color: var(--font-color);
+  font-size: 14px;
+  line-height: 22px;
+  word-break: break-word;
+}
+
+.schema-content-matrix-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 12px 8px;
+  color: var(--font-color);
+  font-size: 14px;
+  line-height: 22px;
+  word-break: break-word;
+  text-align: center;
+}
+
+.schema-content-matrix-row.is-cells .schema-content-matrix-cell {
+  justify-content: flex-start;
+  text-align: left;
+  padding-left: 12px;
+}
+
+.schema-content-matrix-cell.is-selected {
+  color: var(--primary-color);
+  font-size: 16px;
+}
+
+.schema-content-matrix.is-mobile {
+  .schema-content-matrix-inner {
+    border: none;
+    overflow: visible;
+  }
+}
+
+.schema-content-matrix-mobile-row {
+  padding: 12px 0;
+
+  &:not(:last-child) {
+    border-bottom: solid 1px var(--bg-color-grey-3);
+  }
+}
+
+.schema-content-matrix-mobile-label {
+  margin-bottom: 6px;
+  color: var(--font-color);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+  word-break: break-word;
+}
+
+.schema-content-matrix-mobile-value,
+.schema-content-matrix-mobile-cell {
+  color: var(--font-color);
+  font-size: 14px;
+  line-height: 22px;
+  word-break: break-word;
+}
+
+.schema-content-matrix-mobile-cell + .schema-content-matrix-mobile-cell {
+  margin-top: 4px;
+}
+
+.schema-content-matrix-mobile-cell-label {
+  color: var(--font-color-grey-1);
+}
+
+/* SchemaContent steps：focus 样式对齐填写态 FocusSteps 条带，不再套 bordered Part 卡片 */
+.schema-content-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  min-width: 0;
+}
+
+.schema-content-step {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.schema-content-step-body {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.schema-content-step-subtitle {
+  margin-top: -4px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--fc-step-text-tertiary, var(--ant-color-text-tertiary, rgba(0, 0, 0, 0.45)));
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .add-block-btn {
@@ -1077,13 +1329,7 @@
 }
 
 .choice-selector {
-  margin-bottom: 4px;
-
   :global {
-    .react-form__field {
-      margin-bottom: 8px;
-    }
-
     // 多选可换行留白；单选 button 组依赖贴合边框，不能加 gap
     .ant-checkbox-group {
       display: flex;
@@ -1103,16 +1349,16 @@
   flex-direction: column;
   gap: 16px;
   width: 100%;
-  margin-top: 12px;
-  padding-top: 16px;
-  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  // 外层 Part 的 card-body 无下内边距（靠字段 margin 撑开），面板需自行留底
+  margin-bottom: 20px;
   box-sizing: border-box;
 }
 
 .choice-panels-empty {
-  margin-top: 12px;
-  padding: 16px 0 4px;
-  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  margin-bottom: 20px;
+  padding: 16px 0;
+  border: 1px dashed rgba(0, 0, 0, 0.1);
+  border-radius: 8px;
   font-size: 13px;
   line-height: 20px;
   color: rgba(0, 0, 0, 0.45);
@@ -1123,7 +1369,7 @@
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  padding: 12px 14px;
+  padding: 16px 16px 0;
   border: 1px solid rgba(0, 0, 0, 0.06);
   border-radius: 8px;
   background: #fafafa;
@@ -1132,6 +1378,11 @@
   :global(.ant-card),
   :global(.ant-card-body) {
     background: transparent;
+  }
+
+  // 面板自身已留内边距；末行字段的 margin-bottom 充当底部留白
+  > :global(.part.no-title:not(#_) > .ant-card-body) {
+    padding: 0;
   }
 }
 
@@ -2032,12 +2283,33 @@
   }
 }
 
+/* SchemaContent 只读 steps：进度条不可点，取消 hover 放大 */
+.schema-content-step .steps-focus-segment {
+  pointer-events: none;
+
+  &.is-done {
+    cursor: default;
+
+    &:hover {
+      background: color-mix(in srgb, var(--fc-step-primary) 45%, transparent);
+      transform: none;
+    }
+  }
+
+  &.is-current:hover {
+    background: var(--fc-step-primary);
+    transform: none;
+  }
+}
+
 .steps-focus-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-top: 20px;
+  /* form-info .part.bordered body 为 padding-bottom:0，操作区是卡片最后一块时需自留下边距，否则贴底并与表单提交区挤在一起 */
+  margin-bottom: 20px;
   padding-top: 16px;
   border-top: 1px dashed var(--ant-color-border-secondary, #f0f0f0);
 }

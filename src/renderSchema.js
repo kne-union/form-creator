@@ -11,6 +11,7 @@ import FocusSteps from './FocusSteps';
 import ConditionalFormInfo from './ConditionalFormInfo';
 import { collectTriggerNames, hasVisibleWhen } from './fieldCondition';
 import { createLocalizedRules } from './localizedRules';
+import { blockHasIndexedFields, fieldDisplayIndex, resolveIndexContext, resolveStepIndexContext } from './fieldIndex';
 import style from './style.module.scss';
 
 const buildLabelTips = tips => {
@@ -31,17 +32,18 @@ const buildFieldLabel = field => {
   return base || undefined;
 };
 
-const buildIndexedLabelRender = index => {
+/** displayIndex 为 1-based 连续序号 */
+const buildIndexedLabelRender = displayIndex => {
   return ({ label }) => {
     const text = label != null ? String(label).replace(/\u200b/g, '') : '';
-    return createElement(Fragment, null, createElement('span', { className: style['field-label-index'] }, `${index + 1}.`), text ? createElement('span', { className: style['field-label-main'] }, text) : null);
+    return createElement(Fragment, null, createElement('span', { className: style['field-label-index'] }, `${displayIndex}.`), text ? createElement('span', { className: style['field-label-main'] }, text) : null);
   };
 };
 
-const renderFieldEntries = (fields = [], preview = false, { namePrefix, locale, showIndex = false } = {}) =>
+const renderFieldEntries = (fields = [], preview = false, { namePrefix, locale, indexMap = null } = {}) =>
   (fields || [])
     .filter(field => !field.hidden)
-    .map((field, index) => {
+    .map(field => {
       const Component = getFieldComponent(field.type, field);
       if (!Component) {
         return null;
@@ -77,12 +79,13 @@ const renderFieldEntries = (fields = [], preview = false, { namePrefix, locale, 
       // 显式传 locale，避免 Global 仍为 zh-CN 时 react-form-antd withLocale 盖掉父级英文
       const localeProps = locale ? { locale } : {};
       const label = buildFieldLabel(field);
+      const displayIndex = fieldDisplayIndex(indexMap, field);
 
       const element = createElement(Component, {
         key: field.id,
         name: fieldName,
-        label: showIndex ? label || '\u200b' : label,
-        ...(showIndex ? { labelRender: buildIndexedLabelRender(index) } : null),
+        label: displayIndex != null ? label || '\u200b' : label,
+        ...(displayIndex != null ? { labelRender: buildIndexedLabelRender(displayIndex) } : null),
         rule: field.rule || undefined,
         block: field.block || undefined,
         ...props,
@@ -142,11 +145,13 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
     return null;
   }
 
-  const nextCtx = { ...ctx, depth: depth + 1, asListItem: false };
-  const fieldRenderOpts = { locale };
+  const indexCtx = resolveIndexContext(block, ctx);
+  const nextCtx = { ...ctx, depth: depth + 1, asListItem: false, indexMap: indexCtx.indexMap, indexEnabled: indexCtx.indexEnabled };
+  const fieldRenderOpts = { locale, indexMap: indexCtx.indexMap };
   const bordered = isMobile ? false : block.bordered || undefined;
   // 仅 FormInfo/object 吃列表项 Part 样式；List 等交给 form-info nestDepth
   const listItemPartProps = asListItem && isFormInfoLikeBlock(block.kind) ? nestedListItemPartProps : null;
+  const indexClassName = blockHasIndexedFields(block, indexCtx.indexMap) ? style['form-info-show-index'] : null;
 
   const renderChildBlocks = (blocks = [], childCtx = nextCtx) => (blocks || []).map(child => renderBlockElement(child, preview, childCtx)).filter(Boolean);
 
@@ -161,8 +166,7 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
 
   switch (block.kind) {
     case 'formInfo': {
-      const showIndex = !!block.showIndex;
-      const entries = renderFieldEntries(block.list, preview, { ...fieldRenderOpts, showIndex });
+      const entries = renderFieldEntries(block.list, preview, fieldRenderOpts);
       const nested = renderChildBlocks(block.blocks || [], nextCtx).map(node => withBlockLayout(node, true));
       return withBlockLayout(
         createFieldsFormInfo(
@@ -174,7 +178,7 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
             gap: block.gap,
             bordered,
             ...(listItemPartProps || {}),
-            className: resolvePartRootClassName(depth, showIndex ? style['form-info-show-index'] : null)
+            className: resolvePartRootClassName(depth, indexClassName)
           },
           entries,
           nested,
@@ -196,7 +200,7 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
             gap: block.gap,
             bordered,
             ...(listItemPartProps || {}),
-            className: resolvePartRootClassName(depth)
+            className: resolvePartRootClassName(depth, indexClassName)
           },
           entries,
           nested,
@@ -215,7 +219,7 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
           title: block.title || undefined,
           important: block.important || undefined,
           bordered,
-          className: resolvePartRootClassName(depth),
+          className: resolvePartRootClassName(depth, indexClassName),
           maxLength: block.maxLength,
           minLength: block.minLength,
           ...(block.addText ? { addText: block.addText } : {}),
@@ -238,7 +242,7 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
           ...(block.addText ? { addText: block.addText } : {}),
           list: fields,
           ...(listItemPartProps || {}),
-          className: resolvePartRootClassName(depth)
+          className: resolvePartRootClassName(depth, indexClassName)
         }),
         asListItem
       );
@@ -252,7 +256,7 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
           name: block.name,
           title: block.title || undefined,
           bordered,
-          className: resolvePartRootClassName(depth),
+          className: resolvePartRootClassName(depth, indexClassName),
           column: block.column,
           maxLength: block.maxLength,
           minLength: block.minLength,
@@ -308,7 +312,7 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
     }
     case 'steps': {
       const isFocusSteps = block.stepsStyle === 'focus';
-      // 与 formInfo 一致：block.showIndex（或 step 上覆盖）时给题干加序号
+      // 每步独立作用域；步内嵌套子模块连续编号
       const blockShowIndex = !!block.showIndex;
       return withBlockLayout(
         createElement(isFocusSteps ? FocusSteps : Steps, {
@@ -321,12 +325,13 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
           prevIcon: createElement(ArrowLeftOutlined),
           nextIcon: createElement(ArrowRightOutlined),
           items: (block.items || []).map(step => {
-            const showIndex = step.showIndex != null ? !!step.showIndex : blockShowIndex;
-            const entries = renderFieldEntries(step.list, preview, { ...fieldRenderOpts, showIndex });
-            const nested = renderChildBlocks(step.blocks || [], nextCtx);
+            const stepIndexCtx = resolveStepIndexContext(step, blockShowIndex);
+            const stepCtx = { ...nextCtx, indexMap: stepIndexCtx.indexMap, indexEnabled: stepIndexCtx.indexEnabled };
+            const entries = renderFieldEntries(step.list, preview, { locale, indexMap: stepIndexCtx.indexMap });
+            const nested = renderChildBlocks(step.blocks || [], stepCtx);
             const fieldNames = [...(step.list || []).filter(field => field && !field.hidden && field.name).map(field => field.name), ...collectBlockFieldNames(step.blocks || [])];
             const hasConditional = entries.some(entry => entry.visibleWhen);
-            const indexClassName = showIndex ? style['form-info-show-index'] : null;
+            const stepIndexClassName = stepIndexCtx.indexEnabled ? style['form-info-show-index'] : null;
             if (nested.length || hasConditional) {
               return {
                 key: step.id,
@@ -337,7 +342,7 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
                 children: createElement(
                   Fragment,
                   { key: `${step.id}-body` },
-                  entries.length ? createFieldsFormInfo({ key: `${step.id}-fields`, column: step.column, gap: block.gap, className: indexClassName }, entries, [], knownNames) : null,
+                  entries.length ? createFieldsFormInfo({ key: `${step.id}-fields`, column: step.column, gap: block.gap, className: stepIndexClassName }, entries, [], knownNames) : null,
                   ...nested
                 )
               };
@@ -348,7 +353,7 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
               column: step.column,
               gap: block.gap,
               list: entries.map(entry => entry.element),
-              className: indexClassName,
+              className: stepIndexClassName,
               fieldNames
             };
           })
@@ -368,7 +373,15 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
           renderOptionContent: option => {
             const nodes = [];
             if ((option.list || []).length) {
-              nodes.push(createFieldsFormInfo({ key: `${option.id}-fields`, column: block.column || 2, gap: block.gap }, renderFieldEntries(option.list, preview), [], knownNames));
+              const optionIndexClassName = (option.list || []).some(field => fieldDisplayIndex(indexCtx.indexMap, field) != null) ? style['form-info-show-index'] : null;
+              nodes.push(
+                createFieldsFormInfo(
+                  { key: `${option.id}-fields`, column: block.column || 2, gap: block.gap, className: optionIndexClassName },
+                  renderFieldEntries(option.list, preview, { locale, indexMap: indexCtx.indexMap }),
+                  [],
+                  knownNames
+                )
+              );
             }
             nodes.push(...renderChildBlocks(option.blocks || [], nextCtx));
             return nodes.filter(Boolean);
