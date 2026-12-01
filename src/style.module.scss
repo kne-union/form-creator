@@ -130,6 +130,103 @@
 .schema-content {
   width: 100%;
   min-width: 0;
+
+  /*
+   * 答卷 SchemaContent 与填写态 FormInfo(.form-outer) 标题层级对齐：
+   * 一级色条、二级圆点；禁止沿用 info-page 二级胶囊（inline-block + 底色），
+   * 否则 ant-card-head-title 默认 nowrap 会让 title/subtitle 叠字、副标题发灰发虚。
+   */
+  $title-marker-gap: 8px;
+  $title-l1-bar-width: 4px;
+  $title-l2-dot-size: 6px;
+
+  :global {
+    .part.ant-card > .ant-card-head .ant-card-head-title {
+      display: block;
+      white-space: normal;
+      overflow: visible;
+    }
+
+    .part.ant-card > .ant-card-head .part-title {
+      display: block;
+      flex: none;
+      padding: 0;
+      border-radius: 0;
+      background: transparent;
+      color: var(--font-color);
+      font-size: var(--font-size-large, 16px);
+      font-weight: 600;
+      line-height: 24px;
+      white-space: pre-wrap;
+
+      &::before {
+        content: '';
+        display: inline-block;
+        width: $title-l1-bar-width;
+        height: 16px;
+        margin-right: $title-marker-gap;
+        border-radius: 2px;
+        background: var(--primary-color);
+        vertical-align: middle;
+        transform: translateY(-2px);
+      }
+    }
+
+    .part.ant-card > .ant-card-head .part-title-sub {
+      margin-top: 4px;
+      padding-left: $title-l1-bar-width + $title-marker-gap;
+      font-size: 12px;
+      line-height: 20px;
+      font-weight: normal;
+      color: var(--font-color-grey-1);
+      white-space: pre-wrap;
+    }
+
+    // 嵌套二级：圆点（对齐 form-info part-title-l2），覆盖 info-page 胶囊
+    .part .part.ant-card:not(.part-level-root) > .ant-card-head .ant-card-head-title > .part-title,
+    .part.part-level-root .part.ant-card > .ant-card-head .ant-card-head-title > .part-title {
+      font-size: var(--font-size-default, 14px);
+      line-height: 22px;
+      display: block;
+      border-radius: 0;
+      background: transparent;
+      padding: 0;
+      color: var(--font-color);
+
+      &::before {
+        content: '';
+        display: inline-block;
+        width: $title-l2-dot-size;
+        height: $title-l2-dot-size;
+        margin-right: $title-marker-gap;
+        border-radius: 50%;
+        background: var(--primary-color);
+        vertical-align: middle;
+        transform: translateY(-2px);
+      }
+    }
+
+    .part .part.ant-card:not(.part-level-root) > .ant-card-head .ant-card-head-title > .part-title-sub,
+    .part.part-level-root .part.ant-card > .ant-card-head .ant-card-head-title > .part-title-sub {
+      padding-left: $title-l2-dot-size + $title-marker-gap;
+    }
+
+    // 自身挂 part-level-root：仍按一级色条起算
+    .part.part-level-root > .ant-card-head .ant-card-head-title > .part-title {
+      font-size: var(--font-size-large, 16px);
+      line-height: 24px;
+
+      &::before {
+        width: $title-l1-bar-width;
+        height: 16px;
+        border-radius: 2px;
+      }
+    }
+
+    .part.part-level-root > .ant-card-head .ant-card-head-title > .part-title-sub {
+      padding-left: $title-l1-bar-width + $title-marker-gap;
+    }
+  }
 }
 
 .schema-content-fields {
