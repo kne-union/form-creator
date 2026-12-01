@@ -68,6 +68,25 @@ const renderFieldsContent = (fields, data, formatMessage, column, { showIndex = 
 
 const renderBlockList = (blocks, data, ctx) => (blocks || []).map(block => renderBlock(block, data, ctx)).filter(Boolean);
 
+/** 列表项标题：优先 itemTitle，其次首个带标题的 itemBlock（与填写态 List 常见结构对齐），避免只显示「第 N 项」 */
+const resolveListItemTitle = (block, item, index, formatMessage) => {
+  if (typeof block.itemTitle === 'function') {
+    try {
+      const title = block.itemTitle({ index, data: item });
+      if (title != null && title !== '') {
+        return { title, titleFromItemBlockId: null };
+      }
+    } catch (e) {
+      // ignore bad itemTitle
+    }
+  }
+  const head = (block.itemBlocks || []).find(child => child && (child.title || child.label));
+  if (head) {
+    return { title: head.title || head.label, titleFromItemBlockId: head.id };
+  }
+  return { title: formatMessage({ id: 'schemaContentItemIndex' }, { index: index + 1 }), titleFromItemBlockId: null };
+};
+
 const renderBlock = (block, data, ctx) => {
   const { formatMessage, isMobile, depth = 0, isFieldVisible } = ctx;
   if (!block || depth > MAX_BLOCK_DEPTH) {
@@ -112,12 +131,17 @@ const renderBlock = (block, data, ctx) => {
       return (
         <InfoPage.Part {...partProps}>
           {rows.length
-            ? rows.map((item, index) => (
-                <InfoPage.Part key={`${block.id}-${index}`} title={formatMessage({ id: 'schemaContentItemIndex' }, { index: index + 1 })} bordered={false}>
-                  {renderFieldsContent(block.list, item || {}, formatMessage, 2)}
-                  {supportsItemBlocks(block.kind) ? renderBlockList(block.itemBlocks, item || {}, nextCtx) : null}
-                </InfoPage.Part>
-              ))
+            ? rows.map((item, index) => {
+                const { title: itemTitle, titleFromItemBlockId } = resolveListItemTitle(block, item || {}, index, formatMessage);
+                const itemBlocks =
+                  supportsItemBlocks(block.kind) && titleFromItemBlockId ? (block.itemBlocks || []).map(child => (child && child.id === titleFromItemBlockId ? { ...child, title: undefined, label: undefined } : child)) : block.itemBlocks;
+                return (
+                  <InfoPage.Part key={`${block.id}-${index}`} title={itemTitle} bordered={false}>
+                    {renderFieldsContent(block.list, item || {}, formatMessage, 2)}
+                    {supportsItemBlocks(block.kind) ? renderBlockList(itemBlocks, item || {}, nextCtx) : null}
+                  </InfoPage.Part>
+                );
+              })
             : formatMessage({ id: 'schemaContentEmptyValue' })}
         </InfoPage.Part>
       );
