@@ -722,7 +722,8 @@ export const pickFieldProps = (field, definition) => {
       return {
         inline: props.inline !== false,
         modern: !!props.modern,
-        block: !!props.block,
+        // 编辑器用 choiceBlock，避免与字段布局 field.block（占满整行）同名冲突
+        choiceBlock: !!props.block,
         indexType: props.indexType === 'number' || props.indexType === 'check' ? props.indexType : 'letter',
         otherLabel: props.otherOption?.label || '',
         otherPlaceholder: props.otherProps?.placeholder || ''
@@ -804,7 +805,8 @@ const applyFieldProps = (props, values, definition) => {
       // 始终落盘布尔值，避免 Checkbox 未勾选时字段缺失被当成默认横向
       props.inline = values.inline !== false;
       props.modern = !!values.modern;
-      props.block = !!values.block;
+      // schema 仍写 props.block；编辑器表单字段名为 choiceBlock
+      props.block = !!(values.choiceBlock ?? values.block);
       if (values.modern && (values.indexType === 'number' || values.indexType === 'check')) {
         props.indexType = values.indexType;
       } else {
