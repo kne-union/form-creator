@@ -124,7 +124,7 @@ const buildBuiltinList = (type, formatMessage) => {
         <Checkbox key="modern" name="modern">
           {formatMessage({ id: 'propChoiceModern' })}
         </Checkbox>,
-        <Checkbox key="block" name="block">
+        <Checkbox key="choiceBlock" name="choiceBlock">
           {formatMessage({ id: 'propChoiceBlock' })}
         </Checkbox>,
         <Select

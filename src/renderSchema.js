@@ -61,12 +61,18 @@ const renderFieldEntries = (fields = [], preview = false, { namePrefix, locale, 
 
       delete props.range;
 
-      // 选择组：form-creator 的 inline 仅编辑器用；渲染时删掉。block/modern 交给 react-form-antd；
-      // 未开 block 且 inline=false 时沿用旧纵向兜底
+      // 选择组：inline 仅编辑器用；props.block（块级选项）经 isBlock 透传。
+      // form-info / react-form-plus 会吃掉布局用 block，并把 isBlock remap 为控件 block。
+      // 未开块级选项且 inline=false 时沿用旧纵向兜底。
       if (field.type === 'RadioGroup' || field.type === 'CheckboxGroup' || field.type === 'RadioGroupOther' || field.type === 'CheckboxGroupOther') {
         const optionsInline = props.inline !== false;
+        const choiceBlock = !!props.block;
         delete props.inline;
-        if (!props.block && !optionsInline) {
+        delete props.block;
+        if (choiceBlock) {
+          props.isBlock = true;
+        }
+        if (!choiceBlock && !optionsInline) {
           if (field.type === 'RadioGroup' || field.type === 'RadioGroupOther') {
             props.vertical = true;
           }
@@ -87,6 +93,7 @@ const renderFieldEntries = (fields = [], preview = false, { namePrefix, locale, 
         label: displayIndex != null ? label || '\u200b' : label,
         ...(displayIndex != null ? { labelRender: buildIndexedLabelRender(displayIndex) } : null),
         rule: field.rule || undefined,
+        // 仅布局「占满整行」；块级选项样式走上方 isBlock，避免被 form-plus 剥掉后失效
         block: field.block || undefined,
         ...props,
         ...localeProps,
