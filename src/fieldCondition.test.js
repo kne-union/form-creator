@@ -164,6 +164,26 @@ describe('schema 工具', () => {
     expect(next.blocks[0].list[2]).toBe(schema.blocks[0].list[2]);
   });
 
+  test('模块 visibleWhen 改名同步且不误报循环', () => {
+    const withBlock = {
+      ...schema,
+      blocks: [
+        schema.blocks[0],
+        {
+          id: 'b-extra',
+          kind: 'formInfo',
+          list: [{ id: 'f6', name: 'extra', type: 'Input' }],
+          visibleWhen: { conditions: [{ field: 'recommendation', operator: 'eq', value: 'reject' }] }
+        },
+        schema.blocks[1],
+        schema.blocks[2]
+      ]
+    };
+    expect(findConditionCycle(withBlock)).toBe(null);
+    const renamed = renameConditionReferences(withBlock, 'recommendation', 'result');
+    expect(renamed.blocks[1].visibleWhen.conditions[0].field).toBe('result');
+  });
+
   test('normalizeVisibleWhen 去掉空条件并清理 flags', () => {
     expect(normalizeVisibleWhen({ conditions: [{ field: '', operator: 'eq' }] })).toBe(undefined);
     expect(

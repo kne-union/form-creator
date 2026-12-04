@@ -15,6 +15,31 @@ import '@kne/button-group/dist/index.css';
 
 const joinClass = (...names) => names.filter(Boolean).join(' ');
 
+/** 解析表单提交按钮的显示参数（与底部 actions 同源，Steps 最后一步复用，不单独定义） */
+const resolveSubmitButtonRender = ({ schema, formatMessage, actions, showActions = true, submitText, submitButtonProps, showSubmit }) => {
+  if (showActions === false || actions === false || actions === null || actions !== undefined) {
+    return null;
+  }
+
+  const schemaActions = normalizeFormActions(normalizeSchema(schema).actions);
+  const resolvedShowSubmit = showSubmit ?? schemaActions.showSubmit;
+  if (!resolvedShowSubmit) {
+    return null;
+  }
+
+  const resolvedSubmitText =
+    (submitText != null && String(submitText).trim() ? submitText : null) || (schemaActions.submitText && String(schemaActions.submitText).trim() ? schemaActions.submitText : null) || formatMessage({ id: 'submit' });
+  const resolvedSubmitButtonProps = {
+    type: 'primary',
+    ...(schemaActions.submitButtonProps || {}),
+    ...(submitButtonProps || {})
+  };
+
+  return { submitText: resolvedSubmitText, submitButtonProps: resolvedSubmitButtonProps };
+};
+
+const createSubmitButton = render => (render ? createElement(SubmitButton, render.submitButtonProps, render.submitText) : null);
+
 const resolveActionNode = ({
   schema,
   formatMessage,
@@ -33,7 +58,8 @@ const resolveActionNode = ({
   actionsGap,
   footerClassName,
   buttonFooter = false,
-  buttonFooterProps
+  buttonFooterProps,
+  submitButtonRender
 }) => {
   if (showActions === false || actions === false || actions === null) {
     return null;
@@ -46,15 +72,9 @@ const resolveActionNode = ({
   const resolvedShowCancel = showCancel ?? schemaActions.showCancel;
   const resolvedAlign = actionsAlign || schemaActions.align || 'center';
   const resolvedGap = actionsGap != null ? actionsGap : schemaActions.gap;
-  const resolvedSubmitText =
-    (submitText != null && String(submitText).trim() ? submitText : null) || (schemaActions.submitText && String(schemaActions.submitText).trim() ? schemaActions.submitText : null) || formatMessage({ id: 'submit' });
   const resolvedResetText = (resetText != null && String(resetText).trim() ? resetText : null) || (schemaActions.resetText && String(schemaActions.resetText).trim() ? schemaActions.resetText : null) || formatMessage({ id: 'reset' });
   const resolvedCancelText =
     (cancelText != null && String(cancelText).trim() ? cancelText : null) || (schemaActions.cancelText && String(schemaActions.cancelText).trim() ? schemaActions.cancelText : null) || formatMessage({ id: 'cancel' });
-  const resolvedSubmitButtonProps = {
-    ...(schemaActions.submitButtonProps || {}),
-    ...(submitButtonProps || {})
-  };
   const resolvedResetButtonProps = {
     ...(schemaActions.resetButtonProps || {}),
     ...(resetButtonProps || {})
@@ -76,13 +96,14 @@ const resolveActionNode = ({
   if (actions !== undefined) {
     actionsEl = createElement('div', { className: joinClass(style['schema-actions'], footerClassName) }, createElement(Flex, flexProps, actions));
   } else if (resolvedShowSubmit || resolvedShowReset || resolvedShowCancel) {
+    const submitNode = submitButtonRender ? createSubmitButton(submitButtonRender) : resolvedShowSubmit ? createSubmitButton(resolveSubmitButtonRender({ schema, formatMessage, submitText, submitButtonProps, showSubmit })) : null;
     actionsEl = createElement(
       'div',
       { className: joinClass(style['schema-actions'], footerClassName) },
       createElement(
         Flex,
         flexProps,
-        resolvedShowSubmit ? createElement(SubmitButton, { type: 'primary', ...resolvedSubmitButtonProps }, resolvedSubmitText) : null,
+        submitNode,
         resolvedShowReset ? createElement(ResetButton, resolvedResetButtonProps, resolvedResetText) : null,
         resolvedShowCancel ? createElement(CancelButton, resolvedCancelButtonProps, resolvedCancelText) : null
       )
@@ -134,7 +155,7 @@ export const SchemaRendererInner = withLocale(props => {
     return null;
   }
 
-  const actionNode = resolveActionNode({
+  const actionParams = {
     schema: normalized,
     formatMessage,
     showActions,
@@ -153,7 +174,9 @@ export const SchemaRendererInner = withLocale(props => {
     footerClassName,
     buttonFooter,
     buttonFooterProps
-  });
+  };
+  const submitButtonRender = resolveSubmitButtonRender(actionParams);
+  const actionNode = resolveActionNode({ ...actionParams, submitButtonRender });
 
   return renderSchemaInner(normalized, {
     preview,
@@ -163,7 +186,8 @@ export const SchemaRendererInner = withLocale(props => {
     formatMessage,
     locale,
     children,
-    actionNode
+    actionNode,
+    submitButton: createSubmitButton(submitButtonRender)
   });
 });
 
@@ -201,7 +225,7 @@ const SchemaRenderer = withLocale(props => {
     return null;
   }
 
-  const actionNode = resolveActionNode({
+  const actionParams = {
     schema: normalized,
     formatMessage,
     showActions,
@@ -220,7 +244,9 @@ const SchemaRenderer = withLocale(props => {
     footerClassName,
     buttonFooter,
     buttonFooterProps
-  });
+  };
+  const submitButtonRender = resolveSubmitButtonRender(actionParams);
+  const actionNode = resolveActionNode({ ...actionParams, submitButtonRender });
 
   return renderSchemaContent(normalized, {
     preview,
@@ -231,7 +257,8 @@ const SchemaRenderer = withLocale(props => {
     formatMessage,
     locale,
     children,
-    actionNode
+    actionNode,
+    submitButton: createSubmitButton(submitButtonRender)
   });
 });
 

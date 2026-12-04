@@ -479,7 +479,7 @@ const BaseExample = createWithRemoteLoader({
             }),
             createBlock('steps', {
                 title: '入职补充信息',
-                autoStep: true,
+                showLastSubmit: true,
                 items: [
                     createStep({
                         title: '账号信息',

@@ -6,28 +6,42 @@ import { getFieldDefinition } from './fieldRegistry';
 import { LocaleInput } from './LocaleTextInput';
 import { arrangeEditorItems } from './editorLayout';
 
-const BUILTIN_PROP_TYPES = ['Input', 'TextArea', 'InputNumber', 'Select', 'DatePicker', 'Switch', 'RadioGroup', 'CheckboxGroup', 'RadioGroupOther', 'CheckboxGroupOther'];
+const BUILTIN_PROP_TYPES = ['Input', 'Password', 'TextArea', 'InputNumber', 'Select', 'DatePicker', 'Switch', 'RadioGroup', 'CheckboxGroup', 'RadioGroupOther', 'CheckboxGroupOther'];
 
 const CHOICE_OTHER_TYPES = ['RadioGroupOther', 'CheckboxGroupOther'];
+
+const resolvePropLabel = (item, formatMessage) => {
+  if (item?.labelId && typeof formatMessage === 'function') {
+    return formatMessage({ id: item.labelId });
+  }
+  return item?.label || item?.name;
+};
+
+const resolvePropOptions = (options, formatMessage) =>
+  (options || []).map(option => ({
+    ...option,
+    label: option.labelId && typeof formatMessage === 'function' ? formatMessage({ id: option.labelId }) : option.label
+  }));
 
 const buildPropsSchemaList = (schema, formatMessage) =>
   (schema || [])
     .filter(item => item?.name)
     .map(item => {
+      const label = resolvePropLabel(item, formatMessage);
       if (item.type === 'boolean') {
         return (
           <Checkbox key={item.name} name={item.name}>
-            {item.label || item.name}
+            {label}
           </Checkbox>
         );
       }
       if (item.type === 'number') {
-        return <InputNumber key={item.name} name={item.name} label={item.label || item.name} min={item.min} max={item.max} placeholder={item.placeholder || formatMessage({ id: 'propOptionalNumber' })} />;
+        return <InputNumber key={item.name} name={item.name} label={label} min={item.min} max={item.max} placeholder={item.placeholder || formatMessage({ id: 'propOptionalNumber' })} />;
       }
       if (item.type === 'select') {
-        return <Select key={item.name} name={item.name} label={item.label || item.name} options={item.options || []} placeholder={item.placeholder} allowClear={item.allowClear !== false} />;
+        return <Select key={item.name} name={item.name} label={label} options={resolvePropOptions(item.options, formatMessage)} placeholder={item.placeholder} allowClear={item.allowClear !== false} />;
       }
-      return <Input key={item.name} name={item.name} label={item.label || item.name} placeholder={item.placeholder} />;
+      return <Input key={item.name} name={item.name} label={label} placeholder={item.placeholder} />;
     });
 
 const buildBuiltinList = (type, formatMessage) => {
@@ -40,6 +54,7 @@ const buildBuiltinList = (type, formatMessage) => {
 
   switch (type) {
     case 'Input':
+    case 'Password':
       return [placeholder, allowClear, <InputNumber key="maxLength" name="maxLength" label={formatMessage({ id: 'propMaxLength' })} min={1} placeholder={formatMessage({ id: 'propOptionalNumber' })} />];
     case 'TextArea':
       return [

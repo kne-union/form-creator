@@ -125,7 +125,60 @@ export const evaluateCondition = (condition, formData) => {
   }
 };
 
-export const hasVisibleWhen = field => Array.isArray(field?.visibleWhen?.conditions) && field.visibleWhen.conditions.length > 0;
+export const hasVisibleWhen = target => Array.isArray(target?.visibleWhen?.conditions) && target.visibleWhen.conditions.length > 0;
+
+/** 依赖图中模块节点前缀，避免与字段 path 冲突 */
+export const blockConditionNodeId = blockId => (blockId ? `block:${blockId}` : '');
+
+/** 模块自身的放置位置：是否已位于列表项内（itemBlocks）；列表类模块本身 inList=false，仍可配置条件显示 */
+export const getBlockPlacementScope = (schema, blockId) => {
+  let found = null;
+  const walk = (blocks, inList) => {
+    (blocks || []).forEach(block => {
+      if (!block || found) {
+        return;
+      }
+      if (block.id === blockId) {
+        found = { inList: !!inList };
+        return;
+      }
+      const childInList = inList || LIST_BLOCK_KINDS.includes(block.kind);
+      (block.items || []).forEach(step => walk(step.blocks, childInList));
+      (block.options || []).forEach(option => walk(option.blocks, childInList));
+      walk(block.blocks, childInList);
+      walk(block.itemBlocks, true);
+    });
+  };
+  walk(schema?.blocks, false);
+  return found;
+};
+
+/** 某模块（含嵌套）下所有字段 path，用于排除「自己内部字段」作为触发项 */
+export const collectDescendantFieldPaths = (schema, blockId) => {
+  const find = (blocks = []) => {
+    for (const block of blocks || []) {
+      if (!block) {
+        continue;
+      }
+      if (block.id === blockId) {
+        return block;
+      }
+      const nested = [block.blocks, block.itemBlocks, ...(block.items || []).map(step => step.blocks), ...(block.options || []).map(option => option.blocks)];
+      for (const list of nested) {
+        const hit = find(list);
+        if (hit) {
+          return hit;
+        }
+      }
+    }
+    return null;
+  };
+  const target = find(schema?.blocks);
+  if (!target) {
+    return new Set();
+  }
+  return new Set(collectConditionFields({ blocks: [target] }).map(item => item.path));
+};
 
 /**
  * knownNames：可作为触发字段的完整路径集合；传入时引用未知字段的条件视为失效
@@ -222,15 +275,33 @@ export const collectTriggerNames = schema =>
       .map(item => item.path)
   );
 
-/** 某字段的条件里引用了不存在 / 不可用的触发字段 */
-export const hasInvalidCondition = (field, triggerNames) =>
-  hasVisibleWhen(field) && field.visibleWhen.conditions.some(condition => !triggerNames.has(condition?.field) || (condition.operator === 'regex' && !compileConditionRegex(condition.value, condition.flags)));
+/** 某字段/模块的条件里引用了不存在 / 不可用的触发字段 */
+export const hasInvalidCondition = (target, triggerNames) =>
+  hasVisibleWhen(target) && target.visibleWhen.conditions.some(condition => !triggerNames.has(condition?.field) || (condition.operator === 'regex' && !compileConditionRegex(condition.value, condition.flags)));
+
+const walkConditionBlocks = (blocks, visitor) => {
+  (blocks || []).forEach(block => {
+    if (!block) {
+      return;
+    }
+    visitor(block);
+    (block.items || []).forEach(step => walkConditionBlocks(step.blocks, visitor));
+    (block.options || []).forEach(option => walkConditionBlocks(option.blocks, visitor));
+    walkConditionBlocks(block.blocks, visitor);
+    walkConditionBlocks(block.itemBlocks, visitor);
+  });
+};
 
 const buildDependencyGraph = schema => {
   const graph = new Map();
   collectConditionFields(schema).forEach(({ path, field }) => {
     if (hasVisibleWhen(field)) {
       graph.set(path, field.visibleWhen.conditions.map(condition => condition?.field).filter(Boolean));
+    }
+  });
+  walkConditionBlocks(schema?.blocks, block => {
+    if (hasVisibleWhen(block) && block.id) {
+      graph.set(blockConditionNodeId(block.id), block.visibleWhen.conditions.map(condition => condition?.field).filter(Boolean));
     }
   });
   return graph;
@@ -293,47 +364,58 @@ export const wouldCreateCycle = (schema, fieldPath, candidatePath) => {
 
 const mapFieldList = (list, mapper) => (Array.isArray(list) ? list.map(mapper) : list);
 
-const mapBlockFields = (block, mapper) => {
+const remapVisibleWhenField = (target, oldPath, newPath) => {
+  if (!hasVisibleWhen(target) || !target.visibleWhen.conditions.some(condition => condition?.field === oldPath)) {
+    return target;
+  }
+  return {
+    ...target,
+    visibleWhen: {
+      ...target.visibleWhen,
+      conditions: target.visibleWhen.conditions.map(condition => (condition?.field === oldPath ? { ...condition, field: newPath } : condition))
+    }
+  };
+};
+
+const mapBlockVisibleWhen = (block, oldPath, newPath) => {
   if (!block) {
     return block;
   }
-  const next = { ...block, list: mapFieldList(block.list, mapper) };
-  if (Array.isArray(block.items)) {
-    next.items = block.items.map(step => ({ ...step, list: mapFieldList(step.list, mapper), blocks: mapBlocksFields(step.blocks, mapper) }));
+  const next = remapVisibleWhenField(block, oldPath, newPath);
+  const mapped = { ...next, list: mapFieldList(next.list, field => remapVisibleWhenField(field, oldPath, newPath)) };
+  if (Array.isArray(next.items)) {
+    mapped.items = next.items.map(step => ({
+      ...step,
+      list: mapFieldList(step.list, field => remapVisibleWhenField(field, oldPath, newPath)),
+      blocks: mapBlocksVisibleWhen(step.blocks, oldPath, newPath)
+    }));
   }
-  if (Array.isArray(block.options)) {
-    next.options = block.options.map(option => ({ ...option, list: mapFieldList(option.list, mapper), blocks: mapBlocksFields(option.blocks, mapper) }));
+  if (Array.isArray(next.options)) {
+    mapped.options = next.options.map(option => ({
+      ...option,
+      list: mapFieldList(option.list, field => remapVisibleWhenField(field, oldPath, newPath)),
+      blocks: mapBlocksVisibleWhen(option.blocks, oldPath, newPath)
+    }));
   }
-  if (Array.isArray(block.blocks)) {
-    next.blocks = mapBlocksFields(block.blocks, mapper);
+  if (Array.isArray(next.blocks)) {
+    mapped.blocks = mapBlocksVisibleWhen(next.blocks, oldPath, newPath);
   }
-  if (Array.isArray(block.itemBlocks)) {
-    next.itemBlocks = mapBlocksFields(block.itemBlocks, mapper);
+  if (Array.isArray(next.itemBlocks)) {
+    mapped.itemBlocks = mapBlocksVisibleWhen(next.itemBlocks, oldPath, newPath);
   }
-  return next;
+  return mapped;
 };
 
-const mapBlocksFields = (blocks, mapper) => (Array.isArray(blocks) ? blocks.map(block => mapBlockFields(block, mapper)) : blocks);
+const mapBlocksVisibleWhen = (blocks, oldPath, newPath) => (Array.isArray(blocks) ? blocks.map(block => mapBlockVisibleWhen(block, oldPath, newPath)) : blocks);
 
-/** 触发字段改名后，同步所有条件中的引用 */
+/** 触发字段改名后，同步字段与模块条件中的引用 */
 export const renameConditionReferences = (schema, oldPath, newPath) => {
   if (!oldPath || !newPath || oldPath === newPath) {
     return schema;
   }
   return {
     ...schema,
-    blocks: mapBlocksFields(schema?.blocks, field => {
-      if (!hasVisibleWhen(field) || !field.visibleWhen.conditions.some(condition => condition?.field === oldPath)) {
-        return field;
-      }
-      return {
-        ...field,
-        visibleWhen: {
-          ...field.visibleWhen,
-          conditions: field.visibleWhen.conditions.map(condition => (condition?.field === oldPath ? { ...condition, field: newPath } : condition))
-        }
-      };
-    })
+    blocks: mapBlocksVisibleWhen(schema?.blocks, oldPath, newPath)
   };
 };
 
@@ -344,7 +426,14 @@ export const renameConditionReferences = (schema, oldPath, newPath) => {
  */
 export const getConditionValueKind = (field, definition) => {
   const props = field?.props || {};
-  if (field?.type === 'CheckboxGroup' || field?.type === 'CheckboxGroupOther' || definition?.isSuperSelect || (field?.type === 'Select' && (props.mode === 'multiple' || props.mode === 'tags'))) {
+  if (
+    field?.type === 'CheckboxGroup' ||
+    field?.type === 'CheckboxGroupOther' ||
+    definition?.isSuperSelect ||
+    (field?.type === 'Select' && (props.mode === 'multiple' || props.mode === 'tags')) ||
+    (field?.type === 'TreeSelect' && (props.multiple || props.treeCheckable)) ||
+    (field?.type === 'Cascader' && props.multiple)
+  ) {
     return 'multiOptions';
   }
   if (definition?.hasOptions) {

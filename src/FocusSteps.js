@@ -42,7 +42,7 @@ const FocusStepsHeader = ({ items, current, stepTitle, formatMessage, onJump }) 
   );
 };
 
-const FocusStepsActions = ({ items, current, formatMessage, onChange }) => {
+const FocusStepsActions = ({ items, current, formatMessage, onChange, submitButton }) => {
   const { openApi } = useFormContext() || {};
   const [loading, setLoading] = useState(false);
   const isFirst = current <= 0;
@@ -86,7 +86,7 @@ const FocusStepsActions = ({ items, current, formatMessage, onChange }) => {
       </div>
       <div className={cx(style['steps-focus-actions-side'], style['is-end'])}>
         {isLast ? (
-          <span className={style['steps-focus-done-hint']}>{formatMessage({ id: 'stepsFocusSubmitHint' })}</span>
+          submitButton || null
         ) : (
           <Button className={style['steps-focus-next-btn']} variant="filled" color="primary" loading={loading} onClick={handleNext}>
             {formatMessage({ id: 'stepsFocusNextBtn' })}
@@ -101,8 +101,9 @@ const FocusStepsActions = ({ items, current, formatMessage, onChange }) => {
 /**
  * stepsStyle: 'focus'：受控 current，用自绘头部（序号 / 标题 / 分段进度）替换 antd 步骤条，
  * 并用自绘底部操作区替换 form-info 的链接式上一步 / 下一步；提交失败跳错步、重置仍由 form-info Steps 负责。
+ * 最后一步右侧提交按钮取自表单 SubmitButton 的 render 参数（submitButton），不单独定义。
  */
-const FocusSteps = ({ items = [], formatMessage, stepsClassName, ...props }) => {
+const FocusSteps = ({ items = [], formatMessage, stepsClassName, submitButton, ...props }) => {
   const { openApi } = useFormContext() || {};
   const [current, setCurrent] = useState(0);
   const headerRef = useRef(null);
@@ -168,12 +169,13 @@ const FocusSteps = ({ items = [], formatMessage, stepsClassName, ...props }) => 
       children: (
         <>
           {item.children != null ? item.children : <FormInfo column={item.column} gap={item.gap} list={item.list || []} className={item.className} />}
-          <FocusStepsActions items={items} current={safeCurrent} formatMessage={formatMessage} onChange={setCurrent} />
+          <FocusStepsActions items={items} current={safeCurrent} formatMessage={formatMessage} onChange={setCurrent} submitButton={submitButton} />
         </>
       )
     };
   });
 
+  // showActions=false：上一步/下一步/最后一步提交均由 FocusStepsActions 绘制
   return <Steps {...props} showActions={false} orientation="horizontal" stepsClassName={cx(stepsClassName, style['steps-focus'])} items={focusItems} current={safeCurrent} onChange={setCurrent} />;
 };
 

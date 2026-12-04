@@ -308,8 +308,11 @@ const resolveListItemTitle = (block, item, index, formatMessage) => {
 };
 
 const renderBlock = (block, data, ctx) => {
-  const { formatMessage, isMobile, depth = 0, isFieldVisible } = ctx;
+  const { formatMessage, isMobile, depth = 0, isFieldVisible, isBlockVisible } = ctx;
   if (!block || depth > MAX_BLOCK_DEPTH) {
+    return null;
+  }
+  if (isBlockVisible && !isBlockVisible(block)) {
     return null;
   }
 
@@ -488,7 +491,8 @@ const SchemaContentInnerView = ({ schema, data, className, languages }) => {
   const knownNames = collectTriggerNames(normalized);
   // 条件按提交数据根路径判断（object 内字段同样用完整路径）
   const isFieldVisible = field => evaluateVisibleWhen(field.visibleWhen, rootData, knownNames);
-  const children = renderBlockList(normalized.blocks, rootData, { formatMessage, isMobile, depth: 0, isFieldVisible });
+  const isBlockVisible = block => evaluateVisibleWhen(block.visibleWhen, rootData, knownNames);
+  const children = renderBlockList(normalized.blocks, rootData, { formatMessage, isMobile, depth: 0, isFieldVisible, isBlockVisible });
 
   if (!children.length) {
     return null;

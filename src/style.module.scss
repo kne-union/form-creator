@@ -1596,11 +1596,12 @@
   }
 }
 
-/* 非表单项内容（选项列表等）没有 22px 校验预留，补齐分区底部留白 */
+/* 非表单项内容（选项列表、条件显示等）没有 22px 校验预留，补齐分区底部留白 */
 .field-editor-form :global(.part.ant-card) {
   .options-editor,
   .columns-editor,
-  .table-rows-editor {
+  .table-rows-editor,
+  .visible-when-editor {
     padding-bottom: 16px;
   }
 }

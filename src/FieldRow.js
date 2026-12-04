@@ -9,6 +9,8 @@ import {
   CalendarOutlined,
   CheckCircleOutlined,
   CheckSquareOutlined,
+  ClockCircleOutlined,
+  ClusterOutlined,
   ColumnWidthOutlined,
   DeleteOutlined,
   DownSquareOutlined,
@@ -21,6 +23,8 @@ import {
   LockOutlined,
   NumberOutlined,
   ShopOutlined,
+  SlidersOutlined,
+  StarOutlined,
   SwapOutlined,
   WarningOutlined
 } from '@ant-design/icons';
@@ -36,9 +40,14 @@ const { Text } = Typography;
 
 const TYPE_TAG_COLORS = {
   Input: 'blue',
+  Password: 'blue',
   TextArea: 'blue',
   InputNumber: 'cyan',
+  Rate: 'magenta',
+  Slider: 'magenta',
   Select: 'geekblue',
+  Cascader: 'geekblue',
+  TreeSelect: 'geekblue',
   RadioGroup: 'purple',
   CheckboxGroup: 'purple',
   RadioGroupOther: 'purple',
@@ -52,14 +61,21 @@ const TYPE_TAG_COLORS = {
   SelectAddress: 'orange',
   Switch: 'green',
   Checkbox: 'green',
-  DatePicker: 'lime'
+  DatePicker: 'lime',
+  TimePicker: 'lime',
+  DatePickerToday: 'lime'
 };
 
 const TYPE_TAG_ICONS = {
   Input: FontSizeOutlined,
+  Password: LockOutlined,
   TextArea: AlignLeftOutlined,
   InputNumber: NumberOutlined,
+  Rate: StarOutlined,
+  Slider: SlidersOutlined,
   Select: DownSquareOutlined,
+  Cascader: ClusterOutlined,
+  TreeSelect: ApartmentOutlined,
   RadioGroup: CheckCircleOutlined,
   CheckboxGroup: CheckSquareOutlined,
   RadioGroupOther: CheckCircleOutlined,
@@ -73,7 +89,9 @@ const TYPE_TAG_ICONS = {
   SelectAddress: EnvironmentOutlined,
   Switch: SwapOutlined,
   Checkbox: CheckSquareOutlined,
-  DatePicker: CalendarOutlined
+  DatePicker: CalendarOutlined,
+  TimePicker: ClockCircleOutlined,
+  DatePickerToday: CalendarOutlined
 };
 
 export const getFieldTypeIcon = type => TYPE_TAG_ICONS[type] || FormOutlined;
