@@ -25,7 +25,7 @@ import {
 import { useIntl } from '@kne/react-intl';
 import { getBlockDefinition } from './blockRegistry';
 import { resolveFieldTypeLabel } from './fieldRegistry';
-import { MAX_BLOCK_DEPTH, blockHasLockedField, isFieldLocked, supportsItemBlocks as kindSupportsItemBlocks } from './schema';
+import { MAX_BLOCK_DEPTH, blockHasLockedField, isFieldLocked, resolveMatrixLayout, supportsItemBlocks as kindSupportsItemBlocks } from './schema';
 import FieldRow, { getFieldTypeIcon } from './FieldRow';
 import { collectConditionFields, formatVisibleWhen, hasInvalidCondition, hasVisibleWhen } from './fieldCondition';
 import { resolveLocaleText } from './localeText';
@@ -468,7 +468,7 @@ const BlockListPanel = ({
     const supportsBlocks = block.kind === 'formInfo' || block.kind === 'object';
     const supportsChildModules = supportsItemBlocks || supportsBlocks;
     const nestCount = supportsItemBlocks ? block.itemBlocks?.length || 0 : block.blocks?.length || 0;
-    const matrixLayout = block.layout === 'columns' || block.layout === 'field' ? block.layout : 'options';
+    const matrixLayout = resolveMatrixLayout(block);
     const summary =
       block.kind === 'steps'
         ? formatMessage({ id: 'stepCount' }, { count: block.items?.length || 0 })

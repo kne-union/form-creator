@@ -408,7 +408,11 @@
 
 .schema-content-matrix-row-title,
 .schema-content-matrix-option-title {
+  min-width: 0;
   padding: 8px 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .schema-content-matrix-row-title {
@@ -621,6 +625,62 @@
 
 .block-kind-matrixScale {
   background: #fff2e8;
+}
+
+.matrix-scale-span-input {
+  width: 104px !important;
+  flex: none !important;
+}
+
+.matrix-scale-min-input {
+  width: 136px !important;
+  flex: none !important;
+}
+
+.matrix-scale-input-affix {
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.matrix-scale-options-row {
+  flex-wrap: wrap;
+}
+
+// 移动端：名称 + 标识 + 删除一行；比例 + 最小宽第二行各占一半
+@include resp.mobile-container {
+  .options-list > .matrix-scale-options-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px;
+    align-items: center;
+
+    > * {
+      min-width: 0;
+      width: 100%;
+    }
+
+    > .icon-square-btn-sm {
+      grid-column: 3;
+      grid-row: 1;
+      width: 28px !important;
+    }
+
+    > .matrix-scale-span-input,
+    > .matrix-scale-min-input {
+      width: 100% !important;
+    }
+
+    // 最小宽多一个 px 后缀，借用删除按钮那一列的宽度
+    > .matrix-scale-min-input {
+      grid-column: 2 / 4;
+    }
+
+    &.has-column-layout {
+      padding: 8px;
+      border-radius: 6px;
+      background: #fafafa;
+    }
+  }
 }
 
 .matrix-scale-editor-title {

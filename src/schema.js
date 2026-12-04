@@ -21,6 +21,49 @@ export const createEmptyColumn = () => ({
   width: undefined
 });
 
+/** 选项作为矩阵列的填写项类型（RadioGroup/CheckboxGroup 在 MatrixScale 里隐藏选项文案，只留圆点/方框） */
+export const MATRIX_CHOICE_FIELD_TYPES = ['RadioGroup', 'CheckboxGroup'];
+
+const hasMatrixColumns = columns => Array.isArray(columns) && columns.some(column => column && String(column.name || '').trim());
+
+/**
+ * 矩阵结构由填写项类型推断，不单独配置：
+ * - 单选/多选 → options（选项作列）
+ * - 其他类型且配了列 → columns（每格一个填写项）
+ * - 其他类型未配列 → field（每行一个填写项）
+ */
+export const resolveMatrixLayout = block => {
+  if (MATRIX_CHOICE_FIELD_TYPES.includes(block?.fieldType || 'RadioGroup')) {
+    return 'options';
+  }
+  return hasMatrixColumns(block?.columns) ? 'columns' : 'field';
+};
+
+/** 矩阵列/选项显示比例（span，兼容 ratio）；默认 1 不落盘。可选 width 定宽 */
+export const pickMatrixColumnLayout = item => {
+  const layout = {};
+  if (item?.width != null && item.width !== '') {
+    const width = Number(item.width);
+    if (!Number.isNaN(width) && width > 0) {
+      layout.width = width;
+    }
+  }
+  const spanRaw = item?.span ?? item?.ratio;
+  if (spanRaw != null && spanRaw !== '' && Number(spanRaw) !== 1) {
+    const span = Number(spanRaw);
+    if (!Number.isNaN(span) && span > 0) {
+      layout.span = span;
+    }
+  }
+  if (item?.min != null && item.min !== '' && layout.width == null) {
+    const min = Number(item.min);
+    if (!Number.isNaN(min) && min > 0) {
+      layout.min = min;
+    }
+  }
+  return layout;
+};
+
 export const defaultSchema = () => ({
   title: '',
   subtitle: '',
@@ -167,7 +210,7 @@ export const createBlock = (kind, overrides = {}) => {
       layout: 'options',
       rows: [{ label: '', name: createDataKey('row') }],
       options: [{ label: '', value: '' }],
-      columns: undefined,
+      columns: [],
       ...overrides
     };
   }
@@ -325,14 +368,18 @@ export const normalizeBlock = (block, depth = 0) => {
   }
 
   if (kind === 'matrixScale') {
-    const layout = block.layout === 'columns' || block.layout === 'field' ? block.layout : 'options';
     normalized.list = undefined;
     normalized.items = undefined;
     normalized.itemBlocks = undefined;
     normalized.blocks = undefined;
-    normalized.layout = layout;
     normalized.fieldType = block.fieldType || 'RadioGroup';
     normalized.rowTitle = block.rowTitle != null ? block.rowTitle : '';
+    const rowTitleWidth = block.rowTitleWidth != null && block.rowTitleWidth !== '' ? Number(block.rowTitleWidth) : undefined;
+    if (rowTitleWidth && rowTitleWidth !== 160) {
+      normalized.rowTitleWidth = rowTitleWidth;
+    } else {
+      delete normalized.rowTitleWidth;
+    }
     normalized.rule = block.rule != null ? block.rule : '';
     // 保留编辑器侧的 _key：MatrixScaleEditor 用它做行 key；normalize 若剥掉会触发 ensureKeys→onChange 死循环（React #185）
     const keepKey = item => (item?._key ? { _key: item._key } : {});
@@ -348,33 +395,26 @@ export const normalizeBlock = (block, depth = 0) => {
     if (!normalized.rows.length) {
       normalized.rows = [{ label: '', name: createDataKey('row') }];
     }
-    if (layout === 'options') {
-      normalized.options = Array.isArray(block.options)
-        ? block.options.map(option => ({
-            ...option,
-            ...keepKey(option),
-            label: option?.label ?? '',
-            value: option?.value ?? ''
-          }))
-        : [];
-      normalized.columns = undefined;
-    } else if (layout === 'columns') {
-      normalized.columns = Array.isArray(block.columns)
-        ? block.columns
-            .map(column => ({
-              ...keepKey(column),
-              label: column?.label ?? column?.title ?? '',
-              name: String(column?.name || '').trim() || createDataKey('col')
-            }))
-            .filter(column => String(column.label || '').trim() || String(column.name || '').trim())
-        : [];
-      if (!normalized.columns.length) {
-        normalized.columns = [{ label: '', name: createDataKey('col') }];
-      }
-      normalized.options = undefined;
-    } else {
-      normalized.options = undefined;
-      normalized.columns = undefined;
+    // options / columns 都保留：切换填写项类型时不丢另一边已填的配置
+    normalized.options = Array.isArray(block.options)
+      ? block.options.map(option => ({
+          ...keepKey(option),
+          label: option?.label ?? '',
+          value: option?.value ?? '',
+          ...pickMatrixColumnLayout(option)
+        }))
+      : [];
+    normalized.columns = Array.isArray(block.columns)
+      ? block.columns.map(column => ({
+          ...keepKey(column),
+          label: column?.label ?? column?.title ?? '',
+          name: String(column?.name || '').trim() || createDataKey('col'),
+          ...pickMatrixColumnLayout(column)
+        }))
+      : [];
+    normalized.layout = resolveMatrixLayout(normalized);
+    if (normalized.layout === 'options' && !normalized.options.length) {
+      normalized.options = [{ label: '', value: '' }];
     }
     return normalized;
   }
