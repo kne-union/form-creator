@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { Button, Flex, Input, Space, Typography } from 'antd';
+import { Button, Flex, Input, InputNumber, Space, Typography } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { useIntl } from '@kne/react-intl';
-import { createDataKey } from './schema';
+import { createDataKey, resolveMatrixLayout } from './schema';
 import style from './style.module.scss';
 
 const { Text, Title } = Typography;
@@ -20,13 +20,15 @@ export const createEmptyMatrixRow = () => ({
 export const createEmptyMatrixColumn = () => ({
   _key: createColKey(),
   label: '',
-  name: createDataKey('col')
+  name: createDataKey('col'),
+  span: 1
 });
 
 export const createEmptyMatrixOption = () => ({
   _key: createOptKey(),
   label: '',
-  value: ''
+  value: '',
+  span: 1
 });
 
 const ensureKeys = (list = [], createKey) =>
@@ -36,6 +38,23 @@ const ensureKeys = (list = [], createKey) =>
   }));
 
 const hasMissingKey = (list = []) => list.some(item => !item?._key);
+
+const getItemSpan = item => {
+  const raw = item?.span ?? item?.ratio;
+  if (raw == null || raw === '') {
+    return 1;
+  }
+  const n = Number(raw);
+  return !Number.isNaN(n) && n > 0 ? n : 1;
+};
+
+const getItemMin = item => {
+  if (item?.min == null || item.min === '') {
+    return null;
+  }
+  const n = Number(item.min);
+  return !Number.isNaN(n) && n > 0 ? n : null;
+};
 
 /** 勿在此用 FormInfo：模块列不在 Form 内，FormInfo→FieldList 会读不到 openApiRef */
 const EditorSection = ({ title, tip, children }) => (
@@ -54,17 +73,47 @@ const EditorSection = ({ title, tip, children }) => (
   </div>
 );
 
-const LabelNameRows = ({ title, tip, list, onChange, createEmpty, createKey, labelPlaceholder, namePlaceholder, addText }) => {
-  // 只展示已落盘数据；缺 key / 空列表由 effect 补齐，避免每次 render 新建临时项导致丢焦点
+/** 列比例 + 最小宽：与 table-view 一致，写入 span / min */
+const ColumnLayoutInputs = ({ item, onPatch, formatMessage }) => (
+  <>
+    <InputNumber
+      className={style['matrix-scale-span-input']}
+      min={1}
+      max={24}
+      precision={0}
+      value={getItemSpan(item)}
+      prefix={<span className={style['matrix-scale-input-affix']}>{formatMessage({ id: 'matrixScaleColumnSpanShort' })}</span>}
+      title={formatMessage({ id: 'matrixScaleColumnSpan' })}
+      onChange={value => onPatch({ span: value == null || value < 1 ? 1 : value, ratio: undefined })}
+    />
+    <InputNumber
+      className={style['matrix-scale-min-input']}
+      min={40}
+      max={800}
+      precision={0}
+      value={getItemMin(item)}
+      prefix={<span className={style['matrix-scale-input-affix']}>{formatMessage({ id: 'matrixScaleColumnMinShort' })}</span>}
+      suffix={<span className={style['matrix-scale-input-affix']}>{formatMessage({ id: 'matrixScaleColumnMinUnit' })}</span>}
+      title={formatMessage({ id: 'matrixScaleColumnMin' })}
+      placeholder="—"
+      onChange={value => onPatch({ min: value == null || value < 1 ? undefined : value })}
+    />
+  </>
+);
+
+const LabelNameRows = ({ title, tip, list, onChange, createEmpty, createKey, labelPlaceholder, namePlaceholder, addText, withColumnLayout, allowEmpty }) => {
+  const { formatMessage } = useIntl();
   useEffect(() => {
     if (!list.length) {
-      onChange([createEmpty()]);
+      if (!allowEmpty) {
+        onChange([createEmpty()]);
+      }
       return;
     }
     if (hasMissingKey(list)) {
       onChange(ensureKeys(list, createKey));
     }
-  }, [list, onChange, createEmpty, createKey]);
+  }, [list, onChange, createEmpty, createKey, allowEmpty]);
 
   const rows = list.length ? list : [];
 
@@ -76,18 +125,19 @@ const LabelNameRows = ({ title, tip, list, onChange, createEmpty, createKey, lab
     <EditorSection title={title} tip={tip}>
       <div className={style['options-list']}>
         {rows.map((item, index) => (
-          <Flex key={item._key || `row-${index}`} gap={8} align="start" className={style['options-row']}>
+          <Flex key={item._key || `row-${index}`} gap={8} wrap="wrap" align="start" className={[style['options-row'], style['matrix-scale-options-row'], withColumnLayout ? style['has-column-layout'] : null].filter(Boolean).join(' ')}>
             <Input value={item.label || ''} placeholder={labelPlaceholder} onChange={e => updateItem(index, { label: e.target.value })} />
             <Input value={item.name || ''} placeholder={namePlaceholder} onChange={e => updateItem(index, { name: e.target.value })} />
+            {withColumnLayout ? <ColumnLayoutInputs item={item} onPatch={patch => updateItem(index, patch)} formatMessage={formatMessage} /> : null}
             <Button
               type="text"
               danger
               className={style['icon-square-btn-sm']}
               icon={<DeleteOutlined />}
-              disabled={rows.length <= 1}
+              disabled={!allowEmpty && rows.length <= 1}
               onClick={() => {
                 const next = rows.filter((_, i) => i !== index);
-                onChange(next.length ? next : [createEmpty()]);
+                onChange(next.length || allowEmpty ? next : [createEmpty()]);
               }}
             />
           </Flex>
@@ -120,10 +170,10 @@ const MatrixOptionsEditor = ({ value = [], onChange }) => {
   };
 
   return (
-    <EditorSection title={formatMessage({ id: 'matrixScaleOptionsTitle' })}>
+    <EditorSection title={formatMessage({ id: 'matrixScaleOptionsTitle' })} tip={formatMessage({ id: 'matrixScaleColumnLayoutHint' })}>
       <div className={style['options-list']}>
         {rows.map((item, index) => (
-          <Flex key={item._key || `opt-${index}`} gap={8} align="start" className={style['options-row']}>
+          <Flex key={item._key || `opt-${index}`} gap={8} wrap="wrap" align="start" className={`${style['options-row']} ${style['matrix-scale-options-row']} ${style['has-column-layout']}`}>
             <Input
               value={item.label || ''}
               placeholder={formatMessage({ id: 'optionLabelPlaceholder' })}
@@ -137,6 +187,7 @@ const MatrixOptionsEditor = ({ value = [], onChange }) => {
               }}
             />
             <Input value={item.value || ''} placeholder={formatMessage({ id: 'optionValuePlaceholder' })} onChange={e => updateItem(index, { value: e.target.value })} />
+            <ColumnLayoutInputs item={item} onPatch={patch => updateItem(index, patch)} formatMessage={formatMessage} />
             <Button
               type="text"
               danger
@@ -160,13 +211,12 @@ const MatrixOptionsEditor = ({ value = [], onChange }) => {
 
 const MatrixScaleEditor = ({ block, onChange }) => {
   const { formatMessage } = useIntl();
-  const layout = block.layout === 'columns' || block.layout === 'field' ? block.layout : 'options';
+  const layout = resolveMatrixLayout(block);
   const blockRef = useRef(block);
   blockRef.current = block;
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
-  // 用 ref 保持回调稳定，避免输入时子组件 useEffect 反复触发
   const handleRowsChange = useCallback(rows => onChangeRef.current({ ...blockRef.current, rows }), []);
   const handleOptionsChange = useCallback(options => onChangeRef.current({ ...blockRef.current, options }), []);
   const handleColumnsChange = useCallback(columns => onChangeRef.current({ ...blockRef.current, columns }), []);
@@ -187,20 +237,23 @@ const MatrixScaleEditor = ({ block, onChange }) => {
         namePlaceholder={formatMessage({ id: 'matrixScaleRowNamePlaceholder' })}
         addText={formatMessage({ id: 'matrixScaleAddRow' })}
       />
-      {layout === 'options' ? <MatrixOptionsEditor value={block.options || []} onChange={handleOptionsChange} /> : null}
-      {layout === 'columns' ? (
+      {layout === 'options' ? (
+        <MatrixOptionsEditor value={block.options || []} onChange={handleOptionsChange} />
+      ) : (
         <LabelNameRows
           title={formatMessage({ id: 'matrixScaleColumnsTitle' })}
-          tip={formatMessage({ id: 'matrixScaleColumnsHint' })}
+          tip={formatMessage({ id: 'matrixScaleColumnsOptionalHint' })}
           list={block.columns || []}
           onChange={handleColumnsChange}
           createEmpty={createEmptyMatrixColumn}
           createKey={createColKey}
           labelPlaceholder={formatMessage({ id: 'matrixScaleColumnLabelPlaceholder' })}
           namePlaceholder={formatMessage({ id: 'matrixScaleColumnNamePlaceholder' })}
-          addText={formatMessage({ id: 'matrixScaleAddRow' })}
+          addText={formatMessage({ id: 'matrixScaleAddColumn' })}
+          withColumnLayout
+          allowEmpty
         />
-      ) : null}
+      )}
     </div>
   );
 };

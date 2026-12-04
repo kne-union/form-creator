@@ -6,7 +6,7 @@ import { useIsMobile } from '@kne/responsive-utils';
 import InfoPage from '@kne/info-page';
 import withLocale from './withLocale';
 import { formatFieldDisplayValue } from './formatDisplayValue';
-import { MAX_BLOCK_DEPTH, hasRenderableContent, normalizeSchema, supportsItemBlocks } from './schema';
+import { MAX_BLOCK_DEPTH, hasRenderableContent, normalizeSchema, resolveMatrixLayout, supportsItemBlocks } from './schema';
 import { localizeSchema } from './localeText';
 import { collectTriggerNames, evaluateVisibleWhen } from './fieldCondition';
 import { fieldDisplayIndex, resolveIndexContext, resolveStepIndexContext } from './fieldIndex';
@@ -24,7 +24,7 @@ const isMatrixChoiceSelected = (cellValue, optionValue) => {
 
 /** 只读矩阵：对齐填写态 MatrixScale 的表头 + 行列网格，而不是摊成普通字段列表 */
 const renderMatrixScaleContent = (block, matrixData, formatMessage, isMobile) => {
-  const layout = block.layout === 'columns' || block.layout === 'field' ? block.layout : 'options';
+  const layout = resolveMatrixLayout(block);
   const fieldType = block.fieldType || 'RadioGroup';
   const rows = (block.rows || []).filter(row => row && row.name != null && String(row.name).trim());
   if (!rows.length) {
@@ -33,6 +33,11 @@ const renderMatrixScaleContent = (block, matrixData, formatMessage, isMobile) =>
 
   const emptyText = formatMessage({ id: 'schemaContentEmptyValue' });
   const rowTitle = block.rowTitle || '';
+  const rowTitleWidthPx = (() => {
+    const n = Number(block.rowTitleWidth);
+    return !Number.isNaN(n) && n > 0 ? n : 160;
+  })();
+  const matrixTitleStyle = { '--matrix-scale-title-width': `${rowTitleWidthPx}px` };
 
   if (layout === 'options') {
     const options = (block.options || []).filter(option => option && (option.value != null || option.label != null));
@@ -65,7 +70,7 @@ const renderMatrixScaleContent = (block, matrixData, formatMessage, isMobile) =>
 
     return (
       <div className={[style['schema-content-matrix'], style['is-choice']].join(' ')}>
-        <div className={style['schema-content-matrix-inner']} style={{ '--matrix-scale-option-count': optionCount }}>
+        <div className={style['schema-content-matrix-inner']} style={{ ...matrixTitleStyle, '--matrix-scale-option-count': optionCount }}>
           <div className={style['schema-content-matrix-header']}>
             <div className={style['schema-content-matrix-row-title']}>{rowTitle}</div>
             {options.map(option => (
@@ -138,7 +143,7 @@ const renderMatrixScaleContent = (block, matrixData, formatMessage, isMobile) =>
 
     return (
       <div className={style['schema-content-matrix']}>
-        <div className={style['schema-content-matrix-inner']} style={{ '--matrix-scale-option-count': optionCount }}>
+        <div className={style['schema-content-matrix-inner']} style={{ ...matrixTitleStyle, '--matrix-scale-option-count': optionCount }}>
           <div className={style['schema-content-matrix-header']}>
             <div className={style['schema-content-matrix-row-title']}>{rowTitle}</div>
             {columns.map(column => (
@@ -192,7 +197,7 @@ const renderMatrixScaleContent = (block, matrixData, formatMessage, isMobile) =>
           );
         })
       ) : (
-        <div className={style['schema-content-matrix-inner']} style={{ '--matrix-scale-option-count': 1 }}>
+        <div className={style['schema-content-matrix-inner']} style={{ ...matrixTitleStyle, '--matrix-scale-option-count': 1 }}>
           {rowTitle ? (
             <div className={style['schema-content-matrix-header']}>
               <div className={style['schema-content-matrix-row-title']}>{rowTitle}</div>
