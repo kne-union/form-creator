@@ -1,4 +1,4 @@
-import { normalizeSchema, supportsItemBlocks } from './schema';
+import { normalizeSchema, resolveMatrixLayout, supportsItemBlocks } from './schema';
 import { resolveFieldValueSchema } from './fieldRegistry';
 import { parseRuleString } from './rulePresets';
 import { localizeSchema } from './localeText';
@@ -194,7 +194,7 @@ const walkBlock = (block, layer, depth = 0, ctx = {}) => {
       if (!name) {
         return;
       }
-      const layout = block.layout === 'columns' || block.layout === 'field' ? block.layout : 'options';
+      const layout = resolveMatrixLayout(block);
       const fieldType = block.fieldType || 'RadioGroup';
       const required = typeof block.rule === 'string' && block.rule.split(' ').includes('REQ');
       const properties = {};

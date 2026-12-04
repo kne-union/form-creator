@@ -4,7 +4,7 @@ import { Input, Select, InputNumber, Checkbox } from '@kne/react-form-antd';
 import { message, Tag } from 'antd';
 import { useIntl } from '@kne/react-intl';
 import { useIsMobile } from '@kne/responsive-utils';
-import { ADD_POSITIONS, MATRIX_LAYOUTS, STEPS_STYLES, blockToFormValues, formValuesToBlock, getBlockDefinition, getBlockKindOptions } from './blockRegistry';
+import { ADD_POSITIONS, STEPS_STYLES, blockToFormValues, formValuesToBlock, getBlockDefinition, getBlockKindOptions } from './blockRegistry';
 import { getFieldTypes } from './fieldRegistry';
 import { createBlock } from './schema';
 import style from './style.module.scss';
@@ -122,18 +122,21 @@ const BlockConfigFields = ({ kind }) => {
   }
 
   if (kind === 'matrixScale') {
-    add('basic', titleInput(), nameInput, <LocaleInput key="rowTitle" name="rowTitle" label={formatMessage({ id: 'matrixScaleRowTitle' })} placeholder={formatMessage({ id: 'matrixScaleRowTitlePlaceholder' })} />, fieldTypeSelect);
+    add(
+      'basic',
+      titleInput(),
+      nameInput,
+      <LocaleInput key="rowTitle" name="rowTitle" label={formatMessage({ id: 'matrixScaleRowTitle' })} placeholder={formatMessage({ id: 'matrixScaleRowTitlePlaceholder' })} />,
+      <InputNumber key="rowTitleWidth" name="rowTitleWidth" label={formatMessage({ id: 'matrixScaleRowTitleWidth' })} min={80} max={640} placeholder="160" />,
+      fieldTypeSelect
+    );
     add(
       'rule',
       <Checkbox key="required" name="required">
         {formatMessage({ id: 'matrixScaleRequired' })}
       </Checkbox>
     );
-    add(
-      'layout',
-      <Select key="layout" name="layout" label={formatMessage({ id: 'matrixScaleLayout' })} rule="REQ" options={MATRIX_LAYOUTS.map(value => ({ label: formatMessage({ id: `matrixScaleLayout_${value}` }), value }))} />,
-      borderedCheckbox
-    );
+    add('layout', borderedCheckbox);
   }
 
   if (kind === 'steps') {

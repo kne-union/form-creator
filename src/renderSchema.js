@@ -5,7 +5,7 @@ import FormInfo, { Form, List, TableList, EditableList, MultiField, MatrixScale,
 import InfoPage from '@kne/info-page';
 import { getFieldComponent, getFieldDefinition } from './fieldRegistry';
 import { createApiFromOptions } from './fields/optionsApi';
-import { MAX_BLOCK_DEPTH, normalizeSchema, collectBlockFieldNames } from './schema';
+import { MAX_BLOCK_DEPTH, normalizeSchema, collectBlockFieldNames, resolveMatrixLayout } from './schema';
 import ChoiceBlock from './ChoiceBlock';
 import FocusSteps from './FocusSteps';
 import ConditionalFormInfo from './ConditionalFormInfo';
@@ -297,13 +297,14 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
       if (!FieldComponent) {
         return null;
       }
-      const layout = block.layout === 'columns' || block.layout === 'field' ? block.layout : 'options';
+      const layout = resolveMatrixLayout(block);
       return withBlockLayout(
         createElement(MatrixScale, {
           key: block.id,
           name: block.name,
           title: block.title || undefined,
           rowTitle: block.rowTitle || undefined,
+          ...(block.rowTitleWidth != null && block.rowTitleWidth !== '' ? { rowTitleWidth: block.rowTitleWidth } : null),
           bordered,
           field: FieldComponent,
           rule: block.rule || undefined,

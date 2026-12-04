@@ -1,4 +1,32 @@
-import { blockHasLockedField, canMoveItemTo, isFieldLocked, moveBlockInTree, moveItem, normalizeSchema } from './schema';
+import { blockHasLockedField, canMoveItemTo, isFieldLocked, moveBlockInTree, moveItem, normalizeSchema, resolveMatrixLayout } from './schema';
+
+describe('matrixScale 结构由填写项类型推断', () => {
+  test('单选/多选 → options；其他类型有列 → columns，无列 → field', () => {
+    expect(resolveMatrixLayout({ fieldType: 'RadioGroup' })).toBe('options');
+    expect(resolveMatrixLayout({})).toBe('options');
+    expect(resolveMatrixLayout({ fieldType: 'CheckboxGroup', columns: [{ name: 'a' }] })).toBe('options');
+    expect(resolveMatrixLayout({ fieldType: 'InputNumber', columns: [{ name: 'a' }] })).toBe('columns');
+    expect(resolveMatrixLayout({ fieldType: 'Rate', columns: [] })).toBe('field');
+    expect(resolveMatrixLayout({ fieldType: 'Rate', layout: 'options' })).toBe('field');
+  });
+
+  test('切换填写项类型不清空另一边的 options / columns', () => {
+    const block = {
+      id: 'm',
+      kind: 'matrixScale',
+      fieldType: 'InputNumber',
+      rows: [{ label: '行', name: 'r' }],
+      options: [{ label: '优', value: 'good' }],
+      columns: [{ label: '列', name: 'c' }]
+    };
+    const asNumber = normalizeSchema({ blocks: [block] }).blocks[0];
+    expect(asNumber.layout).toBe('columns');
+    expect(asNumber.options[0].value).toBe('good');
+    const asRadio = normalizeSchema({ blocks: [{ ...asNumber, fieldType: 'RadioGroup' }] }).blocks[0];
+    expect(asRadio.layout).toBe('options');
+    expect(asRadio.columns[0].name).toBe('c');
+  });
+});
 
 describe('matrixScale normalize 保留编辑器 _key', () => {
   test('反复 normalize 不剥 rows/options/columns 的 _key，且 name 稳定', () => {

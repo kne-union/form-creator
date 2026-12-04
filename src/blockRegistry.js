@@ -1,4 +1,4 @@
-import { createDataKey } from './schema';
+import { createDataKey, resolveMatrixLayout } from './schema';
 
 export const BLOCK_KINDS = {
   formInfo: {
@@ -64,9 +64,6 @@ export const BLOCK_KINDS = {
 /** editableList 添加按钮位置，与 @kne/form-info EditableList addPosition 一致 */
 export const ADD_POSITIONS = ['bottom', 'top', 'both'];
 
-/** matrixScale 布局：options 选项组矩阵 / columns 单元格矩阵 / field 每行一个字段 */
-export const MATRIX_LAYOUTS = ['options', 'columns', 'field'];
-
 /** steps 导航样式：default 为 antd 完整步骤条；focus 突出当前步骤标题，其余收成序号 */
 export const STEPS_STYLES = ['default', 'focus'];
 
@@ -94,8 +91,8 @@ export const blockToFormValues = block => ({
   minLength: block.minLength ?? null,
   addPosition: ADD_POSITIONS.includes(block.addPosition) ? block.addPosition : 'bottom',
   fieldType: block.fieldType || (block.kind === 'matrixScale' ? 'RadioGroup' : 'Input'),
-  layout: MATRIX_LAYOUTS.includes(block.layout) ? block.layout : 'options',
   rowTitle: block.rowTitle || '',
+  rowTitleWidth: block.rowTitleWidth ?? null,
   required: typeof block.rule === 'string' && block.rule.split(' ').includes('REQ'),
   autoStep: block.autoStep !== false,
   stepsStyle: STEPS_STYLES.includes(block.stepsStyle) ? block.stepsStyle : 'default',
@@ -132,23 +129,18 @@ export const formValuesToBlock = (values, existingBlock = {}) => {
   };
 
   if (kind === 'matrixScale') {
-    const layout = MATRIX_LAYOUTS.includes(values.layout) ? values.layout : 'options';
-    next.layout = layout;
     next.rowTitle = values.rowTitle || undefined;
+    next.rowTitleWidth = values.rowTitleWidth != null && values.rowTitleWidth !== '' ? Number(values.rowTitleWidth) : undefined;
+    if (next.rowTitleWidth === 160 || !next.rowTitleWidth) {
+      delete next.rowTitleWidth;
+    }
     next.rule = values.required ? 'REQ' : undefined;
-    if (layout === 'options') {
-      next.columns = undefined;
-      if (!Array.isArray(next.options) || !next.options.length) {
-        next.options = [{ label: '', value: '' }];
-      }
-    } else if (layout === 'columns') {
-      next.options = undefined;
-      if (!Array.isArray(next.columns) || !next.columns.length) {
-        next.columns = [{ label: '', name: createDataKey('col') }];
-      }
-    } else {
-      next.options = undefined;
-      next.columns = undefined;
+    // 不清空 options / columns：切回原类型时配置还在
+    next.options = Array.isArray(next.options) ? next.options : [];
+    next.columns = Array.isArray(next.columns) ? next.columns : [];
+    next.layout = resolveMatrixLayout(next);
+    if (next.layout === 'options' && !next.options.length) {
+      next.options = [{ label: '', value: '' }];
     }
     if (!Array.isArray(next.rows) || !next.rows.length) {
       next.rows = [{ label: '', name: createDataKey('row') }];
