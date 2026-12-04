@@ -1,4 +1,5 @@
 import { createDataKey } from './schema';
+import { normalizeVisibleWhen } from './fieldCondition';
 
 export const BLOCK_KINDS = {
   formInfo: {
@@ -97,16 +98,19 @@ export const blockToFormValues = block => ({
   layout: MATRIX_LAYOUTS.includes(block.layout) ? block.layout : 'options',
   rowTitle: block.rowTitle || '',
   required: typeof block.rule === 'string' && block.rule.split(' ').includes('REQ'),
-  autoStep: block.autoStep !== false,
+  // 兼容旧字段 autoStep / advanceOnSubmit
+  showLastSubmit: block.showLastSubmit !== false && block.advanceOnSubmit !== false && block.autoStep !== false,
   stepsStyle: STEPS_STYLES.includes(block.stepsStyle) ? block.stepsStyle : 'default',
   mode: block.mode === 'multiple' ? 'multiple' : 'single',
   selectorName: block.selectorName || '',
-  selectorInData: block.selectorInData !== false
+  selectorInData: block.selectorInData !== false,
+  visibleWhen: block.visibleWhen
 });
 
 export const formValuesToBlock = (values, existingBlock = {}) => {
   const kind = values.kind || existingBlock.kind;
   const mode = values.mode === 'multiple' ? 'multiple' : 'single';
+  const visibleWhen = normalizeVisibleWhen(values.visibleWhen);
   const next = {
     ...existingBlock,
     kind,
@@ -124,12 +128,23 @@ export const formValuesToBlock = (values, existingBlock = {}) => {
     minLength: values.minLength ?? undefined,
     addPosition: kind === 'editableList' && ADD_POSITIONS.includes(values.addPosition) && values.addPosition !== 'bottom' ? values.addPosition : undefined,
     fieldType: values.fieldType || (kind === 'matrixScale' ? 'RadioGroup' : 'Input'),
-    autoStep: values.autoStep !== false,
     stepsStyle: kind === 'steps' && STEPS_STYLES.includes(values.stepsStyle) && values.stepsStyle !== 'default' ? values.stepsStyle : undefined,
     mode,
     selectorName: values.selectorName || '',
     selectorInData: values.selectorInData !== false
   };
+  delete next.autoStep;
+  delete next.advanceOnSubmit;
+  if (kind === 'steps') {
+    next.showLastSubmit = values.showLastSubmit !== false;
+  } else {
+    delete next.showLastSubmit;
+  }
+  if (visibleWhen) {
+    next.visibleWhen = visibleWhen;
+  } else {
+    delete next.visibleWhen;
+  }
 
   if (kind === 'matrixScale') {
     const layout = MATRIX_LAYOUTS.includes(values.layout) ? values.layout : 'options';

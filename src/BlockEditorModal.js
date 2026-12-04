@@ -4,12 +4,13 @@ import { Input, Select, InputNumber, Checkbox } from '@kne/react-form-antd';
 import { message, Tag } from 'antd';
 import { useIntl } from '@kne/react-intl';
 import { useIsMobile } from '@kne/responsive-utils';
-import { ADD_POSITIONS, MATRIX_LAYOUTS, STEPS_STYLES, blockToFormValues, formValuesToBlock, getBlockDefinition, getBlockKindOptions } from './blockRegistry';
+import { ADD_POSITIONS, MATRIX_LAYOUTS, STEPS_STYLES, blockToFormValues, formValuesToBlock, getBlockDefinition } from './blockRegistry';
 import { getFieldTypes } from './fieldRegistry';
 import { createBlock } from './schema';
 import style from './style.module.scss';
 import { LocaleInput } from './LocaleTextInput';
 import { arrangeEditorItems, getEditorColumn, getPropertyModalProps } from './editorLayout';
+import VisibleWhenEditor, { validateVisibleWhenDraft } from './VisibleWhenEditor';
 
 const SECTION_ORDER = ['basic', 'listRule', 'choiceRule', 'choiceData', 'rule', 'layout'];
 
@@ -22,7 +23,7 @@ const SECTION_TEXT = {
   layout: ['blockLayoutSection', 'blockLayoutSectionDesc']
 };
 
-const BlockConfigFields = ({ kind }) => {
+const BlockConfigFields = ({ kind, visibleWhen, onVisibleWhenChange, conditionProps }) => {
   const { formatMessage } = useIntl();
   const column = getEditorColumn(useIsMobile());
   const definition = getBlockDefinition(kind);
@@ -145,8 +146,8 @@ const BlockConfigFields = ({ kind }) => {
       <Checkbox key="showIndex" name="showIndex">
         {formatMessage({ id: 'blockShowIndex' })}
       </Checkbox>,
-      <Checkbox key="autoStep" name="autoStep">
-        {formatMessage({ id: 'blockAutoStep' })}
+      <Checkbox key="showLastSubmit" name="showLastSubmit">
+        {formatMessage({ id: 'blockShowLastSubmit' })}
       </Checkbox>
     );
   }
@@ -163,23 +164,45 @@ const BlockConfigFields = ({ kind }) => {
         {SECTION_ORDER.filter(key => sections[key].length).map(key => (
           <FormInfo key={key} title={formatMessage({ id: SECTION_TEXT[key][0] })} subtitle={formatMessage({ id: SECTION_TEXT[key][1] })} column={column} list={arrangeEditorItems(sections[key], column)} />
         ))}
+        {conditionProps ? <VisibleWhenEditor {...conditionProps} value={visibleWhen} onChange={onVisibleWhenChange} tipsId="visibleWhenEnableTipsBlock" listUnsupportedId="visibleWhenListUnsupportedBlock" /> : null}
       </div>
     </>
   );
 };
 
-const BlockEditorModal = ({ open, block, onCancel, onSave, renderModal }) => {
+const BlockEditorModal = ({ open, block, conditionProps, onCancel, onSave, renderModal }) => {
   const { formatMessage } = useIntl();
   const isMobile = useIsMobile();
   const isEdit = !!block?.id;
   const formData = useMemo(() => blockToFormValues(block || createBlock('formInfo')), [block, open]);
+  const [visibleWhen, setVisibleWhen] = useState(undefined);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    setVisibleWhen(formData.visibleWhen);
+  }, [open, formData]);
 
   const handleSubmit = async values => {
     if (getBlockDefinition(block?.kind)?.requiresName && !values.name) {
       message.error(formatMessage({ id: 'blockNameRequired' }));
       return false;
     }
-    onSave(formValuesToBlock(values, block || createBlock(values.kind || 'formInfo')));
+    const conditionError = conditionProps && !conditionProps.scope?.inList ? validateVisibleWhenDraft(visibleWhen) : null;
+    if (conditionError) {
+      message.error(formatMessage({ id: conditionError }));
+      return false;
+    }
+    return onSave(
+      formValuesToBlock(
+        {
+          ...values,
+          visibleWhen
+        },
+        block || createBlock(values.kind || 'formInfo')
+      )
+    );
   };
 
   return (
@@ -199,7 +222,7 @@ const BlockEditorModal = ({ open, block, onCancel, onSave, renderModal }) => {
       okText={formatMessage({ id: 'confirm' })}
       cancelText={formatMessage({ id: 'cancel' })}
     >
-      <BlockConfigFields kind={block?.kind || 'formInfo'} />
+      <BlockConfigFields kind={block?.kind || 'formInfo'} visibleWhen={visibleWhen} onVisibleWhenChange={setVisibleWhen} conditionProps={conditionProps ? { ...conditionProps, blockId: block?.id } : null} />
     </FormModal>
   );
 };

@@ -5,10 +5,11 @@ import FormInfo, { Form, List, TableList, EditableList, MultiField, MatrixScale,
 import InfoPage from '@kne/info-page';
 import { getFieldComponent, getFieldDefinition } from './fieldRegistry';
 import { createApiFromOptions } from './fields/optionsApi';
-import { MAX_BLOCK_DEPTH, normalizeSchema, collectBlockFieldNames } from './schema';
+import { MAX_BLOCK_DEPTH, normalizeSchema, collectBlockFieldNames, collectBlockClearNames } from './schema';
 import ChoiceBlock from './ChoiceBlock';
 import FocusSteps from './FocusSteps';
 import ConditionalFormInfo from './ConditionalFormInfo';
+import ConditionalBlock from './ConditionalBlock';
 import { collectTriggerNames, hasVisibleWhen } from './fieldCondition';
 import { createLocalizedRules } from './localizedRules';
 import { blockHasIndexedFields, fieldDisplayIndex, resolveIndexContext, resolveStepIndexContext } from './fieldIndex';
@@ -147,7 +148,7 @@ const nestedListItemPartProps = {
 const isFormInfoLikeBlock = kind => kind === 'formInfo' || kind === 'object';
 
 export const renderBlockElement = (block, preview = false, ctx = {}) => {
-  const { isMobile = false, formatMessage, depth = 0, asListItem = false, locale, knownNames } = ctx;
+  const { isMobile = false, formatMessage, depth = 0, asListItem = false, locale, knownNames, submitButton } = ctx;
   if (!block || depth > MAX_BLOCK_DEPTH) {
     return null;
   }
@@ -159,6 +160,22 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
   // 仅 FormInfo/object 吃列表项 Part 样式；List 等交给 form-info nestDepth
   const listItemPartProps = asListItem && isFormInfoLikeBlock(block.kind) ? nestedListItemPartProps : null;
   const indexClassName = blockHasIndexedFields(block, indexCtx.indexMap) ? style['form-info-show-index'] : null;
+
+  const wrapConditional = element => {
+    if (!element || !hasVisibleWhen(block)) {
+      return element;
+    }
+    return createElement(
+      ConditionalBlock,
+      {
+        key: `${block.id}-conditional`,
+        visibleWhen: block.visibleWhen,
+        knownNames,
+        clearNames: collectBlockClearNames(block)
+      },
+      element
+    );
+  };
 
   const renderChildBlocks = (blocks = [], childCtx = nextCtx) => (blocks || []).map(child => renderBlockElement(child, preview, childCtx)).filter(Boolean);
 
@@ -175,104 +192,114 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
     case 'formInfo': {
       const entries = renderFieldEntries(block.list, preview, fieldRenderOpts);
       const nested = renderChildBlocks(block.blocks || [], nextCtx).map(node => withBlockLayout(node, true));
-      return withBlockLayout(
-        createFieldsFormInfo(
-          {
-            key: block.id,
-            title: block.title || undefined,
-            subtitle: block.subtitle || undefined,
-            column: block.column,
-            gap: block.gap,
-            bordered,
-            ...(listItemPartProps || {}),
-            className: resolvePartRootClassName(depth, indexClassName)
-          },
-          entries,
-          nested,
-          knownNames
-        ),
-        asListItem
+      return wrapConditional(
+        withBlockLayout(
+          createFieldsFormInfo(
+            {
+              key: block.id,
+              title: block.title || undefined,
+              subtitle: block.subtitle || undefined,
+              column: block.column,
+              gap: block.gap,
+              bordered,
+              ...(listItemPartProps || {}),
+              className: resolvePartRootClassName(depth, indexClassName)
+            },
+            entries,
+            nested,
+            knownNames
+          ),
+          asListItem
+        )
       );
     }
     case 'object': {
       const entries = renderFieldEntries(block.list, preview, { ...fieldRenderOpts, namePrefix: block.name || '' });
       const nested = renderChildBlocks(block.blocks || [], nextCtx).map(node => withBlockLayout(node, true));
-      return withBlockLayout(
-        createFieldsFormInfo(
-          {
-            key: block.id,
-            title: block.title || undefined,
-            subtitle: block.subtitle || undefined,
-            column: block.column,
-            gap: block.gap,
-            bordered,
-            ...(listItemPartProps || {}),
-            className: resolvePartRootClassName(depth, indexClassName)
-          },
-          entries,
-          nested,
-          knownNames
-        ),
-        asListItem
+      return wrapConditional(
+        withBlockLayout(
+          createFieldsFormInfo(
+            {
+              key: block.id,
+              title: block.title || undefined,
+              subtitle: block.subtitle || undefined,
+              column: block.column,
+              gap: block.gap,
+              bordered,
+              ...(listItemPartProps || {}),
+              className: resolvePartRootClassName(depth, indexClassName)
+            },
+            entries,
+            nested,
+            knownNames
+          ),
+          asListItem
+        )
       );
     }
     case 'list': {
       const fields = renderFieldElements(block.list, preview, fieldRenderOpts);
       const nested = renderItemBlocks(block.itemBlocks || []);
-      return withBlockLayout(
-        createElement(List, {
-          key: block.id,
-          name: block.name,
-          title: block.title || undefined,
-          important: block.important || undefined,
-          bordered,
-          className: resolvePartRootClassName(depth, indexClassName),
-          maxLength: block.maxLength,
-          minLength: block.minLength,
-          ...(block.addText ? { addText: block.addText } : {}),
-          ...(typeof block.itemTitle === 'function' || block.itemTitle ? { itemTitle: block.itemTitle } : {}),
-          list: [...fields, ...nested]
-        }),
-        asListItem
+      return wrapConditional(
+        withBlockLayout(
+          createElement(List, {
+            key: block.id,
+            name: block.name,
+            title: block.title || undefined,
+            important: block.important || undefined,
+            bordered,
+            className: resolvePartRootClassName(depth, indexClassName),
+            maxLength: block.maxLength,
+            minLength: block.minLength,
+            ...(block.addText ? { addText: block.addText } : {}),
+            ...(typeof block.itemTitle === 'function' || block.itemTitle ? { itemTitle: block.itemTitle } : {}),
+            list: [...fields, ...nested]
+          }),
+          asListItem
+        )
       );
     }
     case 'tableList': {
       const fields = renderFieldElements(block.list, preview, fieldRenderOpts);
-      return withBlockLayout(
-        createElement(TableList, {
-          key: block.id,
-          name: block.name,
-          title: block.title || undefined,
-          bordered,
-          maxLength: block.maxLength,
-          minLength: block.minLength,
-          ...(block.addText ? { addText: block.addText } : {}),
-          list: fields,
-          ...(listItemPartProps || {}),
-          className: resolvePartRootClassName(depth, indexClassName)
-        }),
-        asListItem
+      return wrapConditional(
+        withBlockLayout(
+          createElement(TableList, {
+            key: block.id,
+            name: block.name,
+            title: block.title || undefined,
+            bordered,
+            maxLength: block.maxLength,
+            minLength: block.minLength,
+            ...(block.addText ? { addText: block.addText } : {}),
+            list: fields,
+            ...(listItemPartProps || {}),
+            className: resolvePartRootClassName(depth, indexClassName)
+          }),
+          asListItem
+        )
       );
     }
     case 'editableList': {
       const fields = renderFieldElements(block.list, preview, fieldRenderOpts);
       const nested = renderItemBlocks(block.itemBlocks || []);
-      return withBlockLayout(
-        createElement(EditableList, {
-          key: block.id,
-          name: block.name,
-          title: block.title || undefined,
-          bordered,
-          className: resolvePartRootClassName(depth, indexClassName),
-          column: block.column,
-          maxLength: block.maxLength,
-          minLength: block.minLength,
-          ...(block.addPosition ? { addPosition: block.addPosition } : {}),
-          ...(block.addText ? { addText: block.addText } : {}),
-          ...(typeof block.itemTitle === 'function' || block.itemTitle ? { itemTitle: block.itemTitle } : {}),
-          list: [...fields, ...nested]
-        }),
-        asListItem
+      return wrapConditional(
+        withBlockLayout(
+          createElement(EditableList, {
+            key: block.id,
+            name: block.name,
+            title: block.title || undefined,
+            bordered,
+            className: resolvePartRootClassName(depth, indexClassName),
+            column: block.column,
+            maxLength: block.maxLength,
+            minLength: block.minLength,
+            ...(block.addPosition ? { addPosition: block.addPosition } : {}),
+            ...(block.addText ? { addText: block.addText } : {}),
+            ...(typeof block.itemTitle === 'function' || block.itemTitle ? { itemTitle: block.itemTitle } : {}),
+            list: [...fields, ...nested]
+          }),
+          asListItem
+        )
       );
     }
     case 'multiField': {
@@ -280,16 +307,18 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
       if (!FieldComponent) {
         return null;
       }
-      return withBlockLayout(
-        createElement(MultiField, {
-          key: block.id,
-          name: block.name,
-          label: block.label,
-          field: FieldComponent,
-          block: block.block || undefined,
-          ...(block.addText ? { addText: block.addText } : {})
-        }),
-        asListItem
+      return wrapConditional(
+        withBlockLayout(
+          createElement(MultiField, {
+            key: block.id,
+            name: block.name,
+            label: block.label,
+            field: FieldComponent,
+            block: block.block || undefined,
+            ...(block.addText ? { addText: block.addText } : {})
+          }),
+          asListItem
+        )
       );
     }
     case 'matrixScale': {
@@ -298,114 +327,122 @@ export const renderBlockElement = (block, preview = false, ctx = {}) => {
         return null;
       }
       const layout = block.layout === 'columns' || block.layout === 'field' ? block.layout : 'options';
-      return withBlockLayout(
-        createElement(MatrixScale, {
-          key: block.id,
-          name: block.name,
-          title: block.title || undefined,
-          rowTitle: block.rowTitle || undefined,
-          bordered,
-          field: FieldComponent,
-          rule: block.rule || undefined,
-          rows: block.rows || [],
-          ...(layout === 'options' ? { options: block.options || [] } : null),
-          ...(layout === 'columns' ? { columns: block.columns || [] } : null),
-          ...(listItemPartProps || {}),
-          className: resolvePartRootClassName(depth),
-          ...(locale ? { locale } : {})
-        }),
-        asListItem
+      return wrapConditional(
+        withBlockLayout(
+          createElement(MatrixScale, {
+            key: block.id,
+            name: block.name,
+            title: block.title || undefined,
+            rowTitle: block.rowTitle || undefined,
+            bordered,
+            field: FieldComponent,
+            rule: block.rule || undefined,
+            rows: block.rows || [],
+            ...(layout === 'options' ? { options: block.options || [] } : null),
+            ...(layout === 'columns' ? { columns: block.columns || [] } : null),
+            ...(listItemPartProps || {}),
+            className: resolvePartRootClassName(depth),
+            ...(locale ? { locale } : {})
+          }),
+          asListItem
+        )
       );
     }
     case 'steps': {
       const isFocusSteps = block.stepsStyle === 'focus';
       // 每步独立作用域；步内嵌套子模块连续编号
       const blockShowIndex = !!block.showIndex;
-      return withBlockLayout(
-        createElement(isFocusSteps ? FocusSteps : Steps, {
-          key: block.id,
-          title: block.title || undefined,
-          subtitle: block.subtitle || undefined,
-          bordered,
-          className: resolvePartRootClassName(depth),
-          ...(isFocusSteps ? { formatMessage } : null),
-          prevIcon: createElement(ArrowLeftOutlined),
-          nextIcon: createElement(ArrowRightOutlined),
-          items: (block.items || []).map(step => {
-            const stepIndexCtx = resolveStepIndexContext(step, blockShowIndex);
-            const stepCtx = { ...nextCtx, indexMap: stepIndexCtx.indexMap, indexEnabled: stepIndexCtx.indexEnabled };
-            const entries = renderFieldEntries(step.list, preview, { locale, indexMap: stepIndexCtx.indexMap });
-            const nested = renderChildBlocks(step.blocks || [], stepCtx);
-            const fieldNames = [...(step.list || []).filter(field => field && !field.hidden && field.name).map(field => field.name), ...collectBlockFieldNames(step.blocks || [])];
-            const hasConditional = entries.some(entry => entry.visibleWhen);
-            const stepIndexClassName = stepIndexCtx.indexEnabled ? style['form-info-show-index'] : null;
-            if (nested.length || hasConditional) {
+      return wrapConditional(
+        withBlockLayout(
+          createElement(isFocusSteps ? FocusSteps : Steps, {
+            key: block.id,
+            title: block.title || undefined,
+            subtitle: block.subtitle || undefined,
+            bordered,
+            className: resolvePartRootClassName(depth),
+            // 最后一步右侧提交：复用表单 SubmitButton；showLastSubmit 控制（兼容旧 autoStep / advanceOnSubmit）
+            ...(submitButton && block.showLastSubmit !== false && block.advanceOnSubmit !== false && block.autoStep !== false ? { submitButton } : null),
+            ...(isFocusSteps ? { formatMessage } : null),
+            prevIcon: createElement(ArrowLeftOutlined),
+            nextIcon: createElement(ArrowRightOutlined),
+            items: (block.items || []).map(step => {
+              const stepIndexCtx = resolveStepIndexContext(step, blockShowIndex);
+              const stepCtx = { ...nextCtx, indexMap: stepIndexCtx.indexMap, indexEnabled: stepIndexCtx.indexEnabled };
+              const entries = renderFieldEntries(step.list, preview, { locale, indexMap: stepIndexCtx.indexMap });
+              const nested = renderChildBlocks(step.blocks || [], stepCtx);
+              const fieldNames = [...(step.list || []).filter(field => field && !field.hidden && field.name).map(field => field.name), ...collectBlockFieldNames(step.blocks || [])];
+              const hasConditional = entries.some(entry => entry.visibleWhen);
+              const stepIndexClassName = stepIndexCtx.indexEnabled ? style['form-info-show-index'] : null;
+              if (nested.length || hasConditional) {
+                return {
+                  key: step.id,
+                  title: step.title,
+                  column: step.column,
+                  gap: block.gap,
+                  fieldNames,
+                  children: createElement(
+                    Fragment,
+                    { key: `${step.id}-body` },
+                    entries.length ? createFieldsFormInfo({ key: `${step.id}-fields`, column: step.column, gap: block.gap, className: stepIndexClassName }, entries, [], knownNames) : null,
+                    ...nested
+                  )
+                };
+              }
               return {
                 key: step.id,
                 title: step.title,
                 column: step.column,
                 gap: block.gap,
-                fieldNames,
-                children: createElement(
-                  Fragment,
-                  { key: `${step.id}-body` },
-                  entries.length ? createFieldsFormInfo({ key: `${step.id}-fields`, column: step.column, gap: block.gap, className: stepIndexClassName }, entries, [], knownNames) : null,
-                  ...nested
-                )
+                list: entries.map(entry => entry.element),
+                className: stepIndexClassName,
+                fieldNames
               };
-            }
-            return {
-              key: step.id,
-              title: step.title,
-              column: step.column,
-              gap: block.gap,
-              list: entries.map(entry => entry.element),
-              className: stepIndexClassName,
-              fieldNames
-            };
-          })
-        }),
-        asListItem
+            })
+          }),
+          asListItem
+        )
       );
     }
     case 'choice':
-      return withBlockLayout(
-        createElement(ChoiceBlock, {
-          key: block.id,
-          schemaBlock: block,
-          preview,
-          isMobile,
-          isPartRoot: depth === 0,
-          formatMessage,
-          renderOptionContent: option => {
-            const nodes = [];
-            if ((option.list || []).length) {
-              const optionIndexClassName = (option.list || []).some(field => fieldDisplayIndex(indexCtx.indexMap, field) != null) ? style['form-info-show-index'] : null;
-              nodes.push(
-                createFieldsFormInfo(
-                  { key: `${option.id}-fields`, column: block.column || 2, gap: block.gap, className: optionIndexClassName },
-                  renderFieldEntries(option.list, preview, { locale, indexMap: indexCtx.indexMap }),
-                  [],
-                  knownNames
-                )
-              );
+      return wrapConditional(
+        withBlockLayout(
+          createElement(ChoiceBlock, {
+            key: block.id,
+            schemaBlock: block,
+            preview,
+            isMobile,
+            isPartRoot: depth === 0,
+            formatMessage,
+            renderOptionContent: option => {
+              const nodes = [];
+              if ((option.list || []).length) {
+                const optionIndexClassName = (option.list || []).some(field => fieldDisplayIndex(indexCtx.indexMap, field) != null) ? style['form-info-show-index'] : null;
+                nodes.push(
+                  createFieldsFormInfo(
+                    { key: `${option.id}-fields`, column: block.column || 2, gap: block.gap, className: optionIndexClassName },
+                    renderFieldEntries(option.list, preview, { locale, indexMap: indexCtx.indexMap }),
+                    [],
+                    knownNames
+                  )
+                );
+              }
+              nodes.push(...renderChildBlocks(option.blocks || [], nextCtx));
+              return nodes.filter(Boolean);
             }
-            nodes.push(...renderChildBlocks(option.blocks || [], nextCtx));
-            return nodes.filter(Boolean);
-          }
-        }),
-        asListItem
+          }),
+          asListItem
+        )
       );
     default:
       return null;
   }
 };
 
-export const renderSchemaInner = (schema, { preview = false, className, bodyClassName, isMobile = false, formatMessage, locale, children, actionNode } = {}) => {
+export const renderSchemaInner = (schema, { preview = false, className, bodyClassName, isMobile = false, formatMessage, locale, children, actionNode, submitButton } = {}) => {
   const normalized = normalizeSchema(schema);
   const blocks = normalized.blocks || [];
   const knownNames = collectTriggerNames(normalized);
-  const contentChildren = blocks.map(block => renderBlockElement(block, preview, { isMobile, formatMessage, locale, knownNames })).filter(Boolean);
+  const contentChildren = blocks.map(block => renderBlockElement(block, preview, { isMobile, formatMessage, locale, knownNames, submitButton })).filter(Boolean);
 
   if (!contentChildren.length && !children && !actionNode) {
     return null;
@@ -417,11 +454,11 @@ export const renderSchemaInner = (schema, { preview = false, className, bodyClas
   return className ? createElement('div', { className }, content) : content;
 };
 
-export const renderSchemaContent = (schema, { preview = false, formProps = {}, className, bodyClassName, isMobile = false, formatMessage, locale, children, actionNode } = {}) => {
+export const renderSchemaContent = (schema, { preview = false, formProps = {}, className, bodyClassName, isMobile = false, formatMessage, locale, children, actionNode, submitButton } = {}) => {
   const normalized = normalizeSchema(schema);
   const blocks = normalized.blocks || [];
   const knownNames = collectTriggerNames(normalized);
-  const contentChildren = blocks.map(block => renderBlockElement(block, preview, { isMobile, formatMessage, locale, knownNames })).filter(Boolean);
+  const contentChildren = blocks.map(block => renderBlockElement(block, preview, { isMobile, formatMessage, locale, knownNames, submitButton })).filter(Boolean);
 
   if (!contentChildren.length && !children) {
     return null;

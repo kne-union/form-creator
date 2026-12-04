@@ -1,5 +1,5 @@
 import { createElement, useMemo, useRef, useState } from 'react';
-import { Button, Dropdown, Empty, Flex, Space, Tag, Typography } from 'antd';
+import { Button, Dropdown, Empty, Flex, Space, Tag, Tooltip, Typography } from 'antd';
 import {
   ArrowDownOutlined,
   ArrowUpOutlined,
@@ -18,14 +18,16 @@ import {
   ProfileOutlined,
   BorderOuterOutlined,
   HolderOutlined,
-  RightOutlined
+  RightOutlined,
+  BranchesOutlined,
+  WarningOutlined
 } from '@ant-design/icons';
 import { useIntl } from '@kne/react-intl';
 import { getBlockDefinition } from './blockRegistry';
 import { resolveFieldTypeLabel } from './fieldRegistry';
 import { MAX_BLOCK_DEPTH, blockHasLockedField, isFieldLocked, supportsItemBlocks as kindSupportsItemBlocks } from './schema';
 import FieldRow, { getFieldTypeIcon } from './FieldRow';
-import { collectConditionFields } from './fieldCondition';
+import { collectConditionFields, formatVisibleWhen, hasInvalidCondition, hasVisibleWhen } from './fieldCondition';
 import { resolveLocaleText } from './localeText';
 import { useLocaleTextLanguages } from './LocaleTextInput';
 import MatrixScaleEditor from './MatrixScaleEditor';
@@ -523,6 +525,26 @@ const BlockListPanel = ({
             <Tag bordered={false} color={definition?.color || 'default'} icon={BLOCK_KIND_ICONS[block.kind]}>
               {formatMessage({ id: `blockKind_${block.kind}` })}
             </Tag>
+            {hasVisibleWhen(block) ? (
+              <Tooltip
+                title={formatVisibleWhen(block.visibleWhen, {
+                  formatMessage,
+                  fieldLookup: conditionContext?.fieldLookup,
+                  resolveText: value => resolveLocaleText(value, locale, languages)
+                })}
+              >
+                <Tag bordered={false} color="magenta" icon={<BranchesOutlined />}>
+                  {formatMessage({ id: 'fieldConditionTag' })}
+                </Tag>
+              </Tooltip>
+            ) : null}
+            {hasVisibleWhen(block) && conditionContext && hasInvalidCondition(block, conditionContext.triggerNames) ? (
+              <Tooltip title={formatMessage({ id: 'fieldConditionInvalidTips' })}>
+                <Tag bordered={false} color="error" icon={<WarningOutlined />}>
+                  {formatMessage({ id: 'fieldConditionInvalidTag' })}
+                </Tag>
+              </Tooltip>
+            ) : null}
             <span className={style['block-summary']}>{summary}</span>
             <Space size={4} className={style['block-header-actions']}>
               <RowActions

@@ -1,4 +1,5 @@
 import { isLocaleText } from './localeText';
+import { normalizeVisibleWhen } from './fieldCondition';
 
 export const createFieldId = () => `field_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
@@ -113,7 +114,6 @@ export const createBlock = (kind, overrides = {}) => {
     rule: '',
     rows: [],
     columns: [],
-    autoStep: true,
     mode: 'single',
     selectorName: '',
     selectorInData: true,
@@ -128,6 +128,8 @@ export const createBlock = (kind, overrides = {}) => {
   if (kind === 'steps') {
     return {
       ...base,
+      // 最后一步操作区是否展示提交按钮（兼容旧字段 autoStep / advanceOnSubmit）
+      showLastSubmit: true,
       list: undefined,
       itemBlocks: undefined,
       blocks: undefined,
@@ -292,6 +294,12 @@ export const normalizeBlock = (block, depth = 0) => {
     ...createBlock(kind),
     ...block
   };
+  const visibleWhen = normalizeVisibleWhen(block.visibleWhen);
+  if (visibleWhen) {
+    normalized.visibleWhen = visibleWhen;
+  } else {
+    delete normalized.visibleWhen;
+  }
 
   if (kind === 'steps') {
     normalized.items = Array.isArray(block.items) ? block.items.map(step => normalizeStep(step, depth)) : [createStep()];
@@ -574,6 +582,26 @@ export const collectSchemaFields = (schema, { blockId, stepId, optionId } = {}) 
     fields.push(...(block.list || []));
   }
   return fields;
+};
+
+/** 隐藏模块时需清空的字段名（含 list/multiField/matrixScale 的 name 与下属字段） */
+export const collectBlockClearNames = (block, { objectNamePrefix = '' } = {}) => {
+  if (!block) {
+    return [];
+  }
+  const names = [];
+  const join = name => (objectNamePrefix && name ? `${objectNamePrefix}.${name}` : name);
+  if (['list', 'tableList', 'editableList', 'multiField', 'matrixScale'].includes(block.kind) && block.name) {
+    names.push(join(block.name));
+  }
+  if (block.kind === 'choice' && block.selectorInData !== false) {
+    const selectorName = block.selectorName != null && String(block.selectorName).trim() ? String(block.selectorName).trim() : block.name;
+    if (selectorName) {
+      names.push(join(selectorName));
+    }
+  }
+  names.push(...collectBlockFieldNames([block], { objectNamePrefix }));
+  return Array.from(new Set(names.filter(Boolean)));
 };
 
 /** 收集 blocks 树中所有字段 name（含 object 前缀后的完整名需在渲染层处理） */

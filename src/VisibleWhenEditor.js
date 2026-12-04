@@ -6,7 +6,7 @@ import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { useIntl } from '@kne/react-intl';
 import { getFieldDefinition } from './fieldRegistry';
 import { resolveLocaleText } from './localeText';
-import { ALLOWED_REGEX_FLAGS, NO_VALUE_OPERATORS, compileConditionRegex, getConditionOperators, getConditionValueKind, getFieldConditionPath, wouldCreateCycle } from './fieldCondition';
+import { ALLOWED_REGEX_FLAGS, NO_VALUE_OPERATORS, blockConditionNodeId, collectDescendantFieldPaths, compileConditionRegex, getConditionOperators, getConditionValueKind, getFieldConditionPath, wouldCreateCycle } from './fieldCondition';
 import style from './style.module.scss';
 
 const { Text } = Typography;
@@ -135,22 +135,29 @@ const ConditionValueInput = ({ condition, trigger, onChange }) => {
 
 /**
  * 条件显示配置（受控）：value 为 visibleWhen 草稿或 undefined
- * triggerFields：collectConditionFields 中可作为触发项的字段；scope：当前字段所在模块
+ * triggerFields：collectConditionFields 中可作为触发项的字段；scope：当前字段/模块所在范围
+ * fieldId：编辑字段时排除自身；blockId：编辑模块时排除模块内字段并参与循环检测
  */
-const VisibleWhenEditor = ({ value, onChange, schema, triggerFields = [], scope, fieldId }) => {
+const VisibleWhenEditor = ({ value, onChange, schema, triggerFields = [], scope, fieldId, blockId, tipsId, listUnsupportedId }) => {
   const { formatMessage, locale } = useIntl();
   const { formData } = useFormContext() || {};
-  const selfPath = getFieldConditionPath(scope, formData?.name ? String(formData.name).trim() : '');
+  const selfPath = blockId ? blockConditionNodeId(blockId) : getFieldConditionPath(scope, formData?.name ? String(formData.name).trim() : '');
+  const descendantPaths = useMemo(() => (blockId ? collectDescendantFieldPaths(schema, blockId) : new Set()), [schema, blockId]);
 
   const candidates = useMemo(
     () =>
       triggerFields
-        .filter(item => item.id !== fieldId && item.path !== selfPath)
-        .map(item => ({
-          ...item,
-          disabled: selfPath ? wouldCreateCycle(schema, selfPath, item.path) : false
-        })),
-    [triggerFields, fieldId, selfPath, schema]
+        .filter(item => item.id !== fieldId && item.path !== selfPath && !descendantPaths.has(item.path))
+        .map(item => {
+          const cycleWithSelf = selfPath ? wouldCreateCycle(schema, selfPath, item.path) : false;
+          // 模块条件：触发字段若依赖本模块内字段，隐藏后会互相牵扯，一并禁用
+          const dependsOnDescendant = blockId && [...descendantPaths].some(path => wouldCreateCycle(schema, path, item.path));
+          return {
+            ...item,
+            disabled: cycleWithSelf || !!dependsOnDescendant
+          };
+        }),
+    [triggerFields, fieldId, selfPath, schema, descendantPaths, blockId]
   );
 
   if (scope?.inList) {
@@ -160,7 +167,7 @@ const VisibleWhenEditor = ({ value, onChange, schema, triggerFields = [], scope,
         column={1}
         list={[
           <div key="unsupported" block>
-            <Text type="secondary">{formatMessage({ id: 'visibleWhenListUnsupported' })}</Text>
+            <Text type="secondary">{formatMessage({ id: listUnsupportedId || 'visibleWhenListUnsupported' })}</Text>
           </div>
         ]}
       />
@@ -171,6 +178,7 @@ const VisibleWhenEditor = ({ value, onChange, schema, triggerFields = [], scope,
   const conditions = value?.conditions || [];
   const updateConditions = next => onChange({ ...value, conditions: next });
   const updateCondition = (index, patch) => updateConditions(conditions.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)));
+  const enableTipsId = tipsId || 'visibleWhenEnableTips';
 
   const body = (
     <div key="visible-when" block className={style['visible-when-editor']}>
@@ -179,7 +187,7 @@ const VisibleWhenEditor = ({ value, onChange, schema, triggerFields = [], scope,
         <Text>{formatMessage({ id: 'visibleWhenEnable' })}</Text>
       </Flex>
       <Text type="secondary" className={style['visible-when-hint']}>
-        {formatMessage({ id: candidates.length || enabled ? 'visibleWhenEnableTips' : 'visibleWhenNoTrigger' })}
+        {formatMessage({ id: candidates.length || enabled ? enableTipsId : 'visibleWhenNoTrigger' })}
       </Text>
       {enabled ? (
         <>

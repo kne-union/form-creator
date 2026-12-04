@@ -29,7 +29,7 @@ import FieldEditorModal from './FieldEditorModal';
 import FormActionsEditor from './FormActionsEditor';
 import SchemaRenderer from './SchemaRenderer';
 import { LocaleTextProvider } from './LocaleTextInput';
-import { collectConditionFields, findConditionCycle, getBlockConditionScope, getFieldConditionPath, renameConditionReferences } from './fieldCondition';
+import { collectConditionFields, findConditionCycle, getBlockConditionScope, getBlockPlacementScope, getFieldConditionPath, renameConditionReferences } from './fieldCondition';
 import style from './style.module.scss';
 
 const FormCreator = withLocale(({ value, defaultValue, onChange, showPreview = true, className, formProps, renderModal, extraToolbar, languages }) => {
@@ -86,43 +86,44 @@ const FormCreator = withLocale(({ value, defaultValue, onChange, showPreview = t
 
   const handleSaveBlock = block => {
     const exists = !!findBlock(schema, block.id);
+    let nextSchema;
     if (exists) {
-      updateSchema(mapBlocks(schema, block.id, () => block));
+      nextSchema = mapBlocks(schema, block.id, () => block);
     } else if (blockParentId && blockParentStepId) {
-      updateSchema(
-        mapBlocks(schema, blockParentId, parent => ({
-          ...parent,
-          items: (parent.items || []).map(step => (step.id === blockParentStepId ? { ...step, blocks: [...(step.blocks || []), block] } : step))
-        }))
-      );
+      nextSchema = mapBlocks(schema, blockParentId, parent => ({
+        ...parent,
+        items: (parent.items || []).map(step => (step.id === blockParentStepId ? { ...step, blocks: [...(step.blocks || []), block] } : step))
+      }));
     } else if (blockParentId && blockParentOptionId) {
-      updateSchema(
-        mapBlocks(schema, blockParentId, parent => ({
-          ...parent,
-          options: (parent.options || []).map(option => (option.id === blockParentOptionId ? { ...option, blocks: [...(option.blocks || []), block] } : option))
-        }))
-      );
+      nextSchema = mapBlocks(schema, blockParentId, parent => ({
+        ...parent,
+        options: (parent.options || []).map(option => (option.id === blockParentOptionId ? { ...option, blocks: [...(option.blocks || []), block] } : option))
+      }));
     } else if (blockParentId) {
-      updateSchema(
-        mapBlocks(schema, blockParentId, parent => {
-          if (supportsItemBlocks(parent.kind)) {
-            return {
-              ...parent,
-              itemBlocks: [...(parent.itemBlocks || []), block]
-            };
-          }
+      nextSchema = mapBlocks(schema, blockParentId, parent => {
+        if (supportsItemBlocks(parent.kind)) {
           return {
             ...parent,
-            blocks: [...(parent.blocks || []), block]
+            itemBlocks: [...(parent.itemBlocks || []), block]
           };
-        })
-      );
+        }
+        return {
+          ...parent,
+          blocks: [...(parent.blocks || []), block]
+        };
+      });
     } else {
-      updateSchema({
+      nextSchema = {
         ...schema,
         blocks: [...schema.blocks, block]
-      });
+      };
     }
+    const cycle = findConditionCycle(nextSchema);
+    if (cycle) {
+      message.error(formatMessage({ id: 'visibleWhenCycle' }, { path: cycle.join(' → ') }));
+      return false;
+    }
+    updateSchema(nextSchema);
     clearBlockEditor();
   };
 
@@ -355,17 +356,35 @@ const FormCreator = withLocale(({ value, defaultValue, onChange, showPreview = t
   };
 
   const currentFieldScope = fieldContext ? collectSchemaFields(schema, { blockId: fieldContext.blockId, stepId: fieldContext.stepId, optionId: fieldContext.optionId }) : [];
+  const triggerFields = useMemo(() => collectConditionFields(schema).filter(item => !item.inList), [schema]);
   const conditionProps = useMemo(
     () =>
       fieldContext
         ? {
             schema,
             scope: getBlockConditionScope(schema, fieldContext.blockId),
-            triggerFields: collectConditionFields(schema).filter(item => !item.inList)
+            triggerFields
           }
         : null,
-    [schema, fieldContext]
+    [schema, fieldContext, triggerFields]
   );
+  const blockConditionProps = useMemo(() => {
+    if (!blockEditorOpen || !editingBlock) {
+      return null;
+    }
+    let scope = editingBlock.id ? getBlockPlacementScope(schema, editingBlock.id) : null;
+    if (!scope) {
+      const parent = blockParentId ? findBlock(schema, blockParentId) : null;
+      const parentPlacement = blockParentId ? getBlockPlacementScope(schema, blockParentId) : { inList: false };
+      const inItemBlocks = !!(parent && supportsItemBlocks(parent.kind) && !blockParentStepId && !blockParentOptionId);
+      scope = { inList: !!(parentPlacement?.inList || inItemBlocks) };
+    }
+    return {
+      schema,
+      scope,
+      triggerFields
+    };
+  }, [schema, blockEditorOpen, editingBlock, blockParentId, blockParentStepId, blockParentOptionId, triggerFields]);
   const toolbarExtra = typeof extraToolbar === 'function' ? extraToolbar({ schema }) : extraToolbar;
 
   return (
@@ -406,7 +425,7 @@ const FormCreator = withLocale(({ value, defaultValue, onChange, showPreview = t
             </div>
           </div>
         ) : null}
-        <BlockEditorModal open={blockEditorOpen} block={editingBlock} renderModal={renderModal} onCancel={clearBlockEditor} onSave={handleSaveBlock} />
+        <BlockEditorModal open={blockEditorOpen} block={editingBlock} conditionProps={blockConditionProps} renderModal={renderModal} onCancel={clearBlockEditor} onSave={handleSaveBlock} />
         <StepEditorModal
           open={stepEditorOpen}
           step={stepContext?.step}

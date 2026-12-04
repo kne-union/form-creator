@@ -1,9 +1,30 @@
-import { Input, TextArea, Select, InputNumber, Switch, Checkbox, DatePicker, RadioGroup, CheckboxGroup, RadioGroupOther, CheckboxGroupOther } from '@kne/react-form-antd';
+import { createElement } from 'react';
+import { Input, TextArea, Select, InputNumber, Switch, Checkbox, DatePicker, DatePickerToday, TimePicker, Cascader, TreeSelect, Rate, Slider, RadioGroup, CheckboxGroup, RadioGroupOther, CheckboxGroupOther } from '@kne/react-form-antd';
 import { SuperSelectList, SuperSelectTableList, SuperSelectTree, SuperSelectCascader, SelectFunctionField, SelectIndustryField, SelectAddressField } from './fields/extendedFields';
 import { buildRuleString, parseRuleString } from './rulePresets';
 import { createEmptyColumn } from './schema';
 import { hasLocaleText, localeTextToValue, resolveLocaleText, trimLocaleText } from './localeText';
 import { normalizeVisibleWhen } from './fieldCondition';
+
+/** OptionsEditor 的 label/value/children → antd TreeSelect.treeData 的 title/value/children */
+const mapOptionsToTreeData = (list = []) =>
+  (list || []).filter(Boolean).map(item => {
+    const title = item.title ?? item.label;
+    const next = {
+      title: title != null ? title : item.value,
+      value: item.value
+    };
+    if (Array.isArray(item.children) && item.children.length) {
+      next.children = mapOptionsToTreeData(item.children);
+    }
+    return next;
+  });
+
+const TreeSelectField = props => {
+  const { options, treeData, ...rest } = props;
+  const data = Array.isArray(treeData) && treeData.length ? treeData : mapOptionsToTreeData(options);
+  return createElement(TreeSelect, { ...rest, treeData: data });
+};
 
 const registry = new Map();
 
@@ -17,11 +38,15 @@ const defineField = (type, definition) => {
 const FIELD_GROUPS = [
   {
     labelId: 'FieldGroupBasic',
-    types: ['Input', 'TextArea', 'InputNumber', 'Switch', 'Checkbox', 'DatePicker']
+    types: ['Input', 'Password', 'TextArea', 'InputNumber', 'Switch', 'Checkbox', 'Rate', 'Slider']
   },
   {
     labelId: 'FieldGroupSelect',
-    types: ['Select', 'RadioGroup', 'CheckboxGroup', 'RadioGroupOther', 'CheckboxGroupOther']
+    types: ['Select', 'Cascader', 'TreeSelect', 'RadioGroup', 'CheckboxGroup', 'RadioGroupOther', 'CheckboxGroupOther']
+  },
+  {
+    labelId: 'FieldGroupDateTime',
+    types: ['DatePicker', 'TimePicker', 'DatePickerToday']
   },
   {
     labelId: 'FieldGroupAdvancedSelect',
@@ -96,6 +121,14 @@ defineField('Input', {
   valueSchema: { type: 'string' }
 });
 
+defineField('Password', {
+  labelId: 'FieldTypePassword',
+  component: Input.Password,
+  defaultProps: { allowClear: true },
+  hasFieldProps: true,
+  valueSchema: { type: 'string' }
+});
+
 defineField('TextArea', {
   labelId: 'FieldTypeTextArea',
   component: TextArea,
@@ -113,6 +146,47 @@ defineField('InputNumber', {
   valueSchema: { type: 'number' }
 });
 
+defineField('Rate', {
+  labelId: 'FieldTypeRate',
+  component: Rate,
+  defaultProps: { count: 5, allowHalf: false, allowClear: true },
+  hasFieldProps: true,
+  valueSchema: { type: 'number' },
+  propsSchema: [
+    { name: 'count', labelId: 'propRateCount', type: 'number', min: 1, max: 10, defaultValue: 5 },
+    { name: 'allowHalf', labelId: 'propRateAllowHalf', type: 'boolean', defaultValue: false },
+    { name: 'allowClear', labelId: 'propAllowClear', type: 'boolean', defaultValue: true }
+  ]
+});
+
+defineField('Slider', {
+  labelId: 'FieldTypeSlider',
+  component: Slider,
+  defaultProps: { min: 0, max: 100, step: 1 },
+  defaults: { block: true },
+  hasFieldProps: true,
+  valueSchema: field => (field?.props?.range ? { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 } : { type: 'number' }),
+  propsSchema: [
+    { name: 'min', labelId: 'propMin', type: 'number', defaultValue: 0 },
+    { name: 'max', labelId: 'propMax', type: 'number', defaultValue: 100 },
+    { name: 'step', labelId: 'propStep', type: 'number', min: 0, defaultValue: 1 },
+    { name: 'range', labelId: 'propSliderRange', type: 'boolean', defaultValue: false },
+    { name: 'dots', labelId: 'propSliderDots', type: 'boolean', defaultValue: false },
+    {
+      name: 'tooltipPlacement',
+      labelId: 'propSliderTooltipPlacement',
+      type: 'select',
+      defaultValue: 'top',
+      options: [
+        { label: 'top', value: 'top' },
+        { label: 'bottom', value: 'bottom' },
+        { label: 'left', value: 'left' },
+        { label: 'right', value: 'right' }
+      ]
+    }
+  ]
+});
+
 defineField('Select', {
   labelId: 'FieldTypeSelect',
   component: Select,
@@ -120,6 +194,45 @@ defineField('Select', {
   hasOptions: true,
   hasFieldProps: true,
   valueSchema: stringWithEnumSchema
+});
+
+defineField('Cascader', {
+  labelId: 'FieldTypeCascader',
+  component: Cascader,
+  defaultProps: { options: [], allowClear: true, changeOnSelect: false },
+  hasOptions: true,
+  optionsAllowChildren: true,
+  hasFieldProps: true,
+  valueSchema: field => {
+    const items = { type: 'string' };
+    return field?.props?.multiple ? { type: 'array', items: { type: 'array', items } } : { type: 'array', items };
+  },
+  propsSchema: [
+    { name: 'placeholder', labelId: 'fieldPlaceholder', type: 'string' },
+    { name: 'allowClear', labelId: 'propAllowClear', type: 'boolean', defaultValue: true },
+    { name: 'multiple', labelId: 'propSelectModeMultiple', type: 'boolean', defaultValue: false },
+    { name: 'changeOnSelect', labelId: 'propCascaderChangeOnSelect', type: 'boolean', defaultValue: false }
+  ]
+});
+
+defineField('TreeSelect', {
+  labelId: 'FieldTypeTreeSelect',
+  component: TreeSelectField,
+  defaultProps: { options: [], allowClear: true, treeCheckable: false, multiple: false },
+  hasOptions: true,
+  optionsAllowChildren: true,
+  hasFieldProps: true,
+  valueSchema: field => {
+    const multiple = !!(field?.props?.multiple || field?.props?.treeCheckable);
+    return multiple ? { type: 'array', items: { type: 'string' } } : { type: 'string' };
+  },
+  propsSchema: [
+    { name: 'placeholder', labelId: 'fieldPlaceholder', type: 'string' },
+    { name: 'allowClear', labelId: 'propAllowClear', type: 'boolean', defaultValue: true },
+    { name: 'multiple', labelId: 'propSelectModeMultiple', type: 'boolean', defaultValue: false },
+    { name: 'treeCheckable', labelId: 'propTreeCheckable', type: 'boolean', defaultValue: false },
+    { name: 'treeDefaultExpandAll', labelId: 'propTreeDefaultExpandAll', type: 'boolean', defaultValue: false }
+  ]
 });
 
 defineField('RadioGroup', {
@@ -334,6 +447,69 @@ defineField('DatePicker', {
   hasFieldProps: true,
   resolveComponent: props => (props?.range ? DatePicker.RangePicker || DatePicker : DatePicker),
   valueSchema: datePickerValueSchema
+});
+
+defineField('TimePicker', {
+  labelId: 'FieldTypeTimePicker',
+  component: TimePicker,
+  defaultProps: {
+    format: 'HH:mm:ss',
+    allowClear: true,
+    range: false
+  },
+  hasFieldProps: true,
+  resolveComponent: props => (props?.range ? TimePicker.RangePicker || TimePicker : TimePicker),
+  valueSchema: field => {
+    const item = { type: 'string', format: 'time' };
+    return field?.props?.range ? { type: 'array', items: item, minItems: 2, maxItems: 2 } : item;
+  },
+  propsSchema: [
+    { name: 'placeholder', labelId: 'fieldPlaceholder', type: 'string' },
+    { name: 'allowClear', labelId: 'propAllowClear', type: 'boolean', defaultValue: true },
+    { name: 'range', labelId: 'propTimeRange', type: 'boolean', defaultValue: false },
+    {
+      name: 'format',
+      labelId: 'propTimeFormat',
+      type: 'select',
+      defaultValue: 'HH:mm:ss',
+      options: [
+        { label: 'HH:mm:ss', value: 'HH:mm:ss' },
+        { label: 'HH:mm', value: 'HH:mm' }
+      ]
+    }
+  ]
+});
+
+defineField('DatePickerToday', {
+  labelId: 'FieldTypeDatePickerToday',
+  component: DatePickerToday,
+  defaultProps: {
+    picker: 'date',
+    soFarValue: 'soFar'
+  },
+  defaults: { block: true },
+  hasFieldProps: true,
+  valueSchema: {
+    type: 'array',
+    items: { type: 'string' },
+    minItems: 2,
+    maxItems: 2
+  },
+  propsSchema: [
+    {
+      name: 'picker',
+      labelId: 'propDatePickerType',
+      type: 'select',
+      defaultValue: 'date',
+      options: [
+        { labelId: 'propDatePickerDate', value: 'date' },
+        { labelId: 'propDatePickerMonth', value: 'month' },
+        { labelId: 'propDatePickerYear', value: 'year' }
+      ]
+    },
+    { name: 'soFarText', labelId: 'propSoFarText', type: 'string' },
+    { name: 'soFarValue', labelId: 'propSoFarValue', type: 'string', defaultValue: 'soFar' }
+  ]
 });
 
 /**
@@ -672,6 +848,7 @@ export const pickFieldProps = (field, definition) => {
   const type = definition?.type || field.type;
   switch (type) {
     case 'Input':
+    case 'Password':
       return {
         placeholder: props.placeholder || '',
         allowClear: props.allowClear !== false,
@@ -740,6 +917,7 @@ const applyFieldProps = (props, values, definition) => {
   const type = definition.type;
   switch (type) {
     case 'Input':
+    case 'Password':
       setOptionalString(props, 'placeholder', values.placeholder);
       props.allowClear = values.allowClear !== false;
       setOptionalNumber(props, 'maxLength', values.maxLength);

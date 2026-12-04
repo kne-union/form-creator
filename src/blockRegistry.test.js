@@ -21,3 +21,21 @@ describe('steps stepsStyle', () => {
     expect(formValuesToBlock({ ...blockToFormValues(block), stepsStyle: 'focus' }, block).stepsStyle).toBeUndefined();
   });
 });
+
+describe('steps showLastSubmit', () => {
+  test('默认 true，保存写入 showLastSubmit 并去掉旧字段', () => {
+    const block = createBlock('steps');
+    expect(block.showLastSubmit).toBe(true);
+    expect(blockToFormValues(block).showLastSubmit).toBe(true);
+    const saved = formValuesToBlock({ ...blockToFormValues(block), kind: 'steps', showLastSubmit: false }, { ...block, autoStep: true, advanceOnSubmit: true });
+    expect(saved.showLastSubmit).toBe(false);
+    expect(saved.autoStep).toBeUndefined();
+    expect(saved.advanceOnSubmit).toBeUndefined();
+  });
+
+  test('兼容读取旧字段 autoStep / advanceOnSubmit', () => {
+    expect(blockToFormValues({ kind: 'steps', autoStep: false }).showLastSubmit).toBe(false);
+    expect(blockToFormValues({ kind: 'steps', advanceOnSubmit: false }).showLastSubmit).toBe(false);
+    expect(blockToFormValues({ kind: 'steps', autoStep: true }).showLastSubmit).toBe(true);
+  });
+});
