@@ -110,6 +110,14 @@ const BaseExample = createWithRemoteLoader({
                         props: {rows: 3, placeholder: '补充说明'}
                     }),
                     createField({
+                        type: 'TagInput',
+                        name: 'skills',
+                        label: '技能标签',
+                        block: true,
+                        description: '回车或空格添加',
+                        props: {placeholder: '输入后按回车或空格添加'}
+                    }),
+                    createField({
                         type: 'RadioGroupOther',
                         name: 'channel',
                         label: '了解渠道',

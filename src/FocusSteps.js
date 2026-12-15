@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { cloneElement, isValidElement, useEffect, useRef, useState } from 'react';
 import { Button } from 'antd';
 import { ArrowLeftOutlined, ArrowRightOutlined } from '@ant-design/icons';
 import FormInfo, { Steps, validateFieldsByName } from '@kne/form-info';
@@ -6,6 +6,16 @@ import { useFormContext } from '@kne/react-form-antd';
 import style from './style.module.scss';
 
 const cx = (...names) => names.filter(Boolean).join(' ');
+
+const renderFocusSubmitButton = submitButton => {
+  if (!isValidElement(submitButton)) {
+    return submitButton || null;
+  }
+  return cloneElement(submitButton, {
+    shape: 'round',
+    className: cx(style['steps-focus-next-btn'], submitButton.props?.className)
+  });
+};
 
 const getStepFieldNames = item => (Array.isArray(item?.fieldNames) && item.fieldNames.length ? item.fieldNames : (item?.list || []).map(field => field?.props?.name)).filter(Boolean);
 
@@ -86,7 +96,7 @@ const FocusStepsActions = ({ items, current, formatMessage, onChange, submitButt
       </div>
       <div className={cx(style['steps-focus-actions-side'], style['is-end'])}>
         {isLast ? (
-          submitButton || null
+          renderFocusSubmitButton(submitButton)
         ) : (
           <Button className={style['steps-focus-next-btn']} variant="filled" color="primary" loading={loading} onClick={handleNext}>
             {formatMessage({ id: 'stepsFocusNextBtn' })}

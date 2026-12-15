@@ -15,8 +15,26 @@ import '@kne/button-group/dist/index.css';
 
 const joinClass = (...names) => names.filter(Boolean).join(' ');
 
-/** 解析表单提交按钮的显示参数（与底部 actions 同源，Steps 最后一步复用，不单独定义） */
-const resolveSubmitButtonRender = ({ schema, formatMessage, actions, showActions = true, submitText, submitButtonProps, showSubmit }) => {
+/** 解析提交按钮文案与 props（不含显隐）；底部与 Steps 共用文案/样式来源，显隐各自控制 */
+const resolveSubmitButtonContent = ({ schema, formatMessage, submitText, submitButtonProps, forceProps } = {}) => {
+  const schemaActions = normalizeFormActions(normalizeSchema(schema).actions);
+  const resolvedSubmitText =
+    (submitText != null && String(submitText).trim() ? submitText : null) || (schemaActions.submitText && String(schemaActions.submitText).trim() ? schemaActions.submitText : null) || formatMessage({ id: 'submit' });
+  const resolvedSubmitButtonProps = {
+    type: 'primary',
+    ...(schemaActions.submitButtonProps || {}),
+    ...(submitButtonProps || {}),
+    ...(forceProps || {})
+  };
+
+  return { submitText: resolvedSubmitText, submitButtonProps: resolvedSubmitButtonProps };
+};
+
+/**
+ * 底部 actions 的提交按钮显隐：只看 showActions / actions / showSubmit。
+ * 不决定 Steps 内提交按钮（Steps 仅由 showLastSubmit 等模块参数控制）。
+ */
+const resolveFooterSubmitButtonRender = ({ schema, formatMessage, actions, showActions = true, submitText, submitButtonProps, showSubmit }) => {
   if (showActions === false || actions === false || actions === null || actions !== undefined) {
     return null;
   }
@@ -27,15 +45,7 @@ const resolveSubmitButtonRender = ({ schema, formatMessage, actions, showActions
     return null;
   }
 
-  const resolvedSubmitText =
-    (submitText != null && String(submitText).trim() ? submitText : null) || (schemaActions.submitText && String(schemaActions.submitText).trim() ? schemaActions.submitText : null) || formatMessage({ id: 'submit' });
-  const resolvedSubmitButtonProps = {
-    type: 'primary',
-    ...(schemaActions.submitButtonProps || {}),
-    ...(submitButtonProps || {})
-  };
-
-  return { submitText: resolvedSubmitText, submitButtonProps: resolvedSubmitButtonProps };
+  return resolveSubmitButtonContent({ schema, formatMessage, submitText, submitButtonProps });
 };
 
 const createSubmitButton = render => (render ? createElement(SubmitButton, render.submitButtonProps, render.submitText) : null);
@@ -96,7 +106,7 @@ const resolveActionNode = ({
   if (actions !== undefined) {
     actionsEl = createElement('div', { className: joinClass(style['schema-actions'], footerClassName) }, createElement(Flex, flexProps, actions));
   } else if (resolvedShowSubmit || resolvedShowReset || resolvedShowCancel) {
-    const submitNode = submitButtonRender ? createSubmitButton(submitButtonRender) : resolvedShowSubmit ? createSubmitButton(resolveSubmitButtonRender({ schema, formatMessage, submitText, submitButtonProps, showSubmit })) : null;
+    const submitNode = submitButtonRender ? createSubmitButton(submitButtonRender) : resolvedShowSubmit ? createSubmitButton(resolveFooterSubmitButtonRender({ schema, formatMessage, submitText, submitButtonProps, showSubmit })) : null;
     actionsEl = createElement(
       'div',
       { className: joinClass(style['schema-actions'], footerClassName) },
@@ -175,8 +185,10 @@ export const SchemaRendererInner = withLocale(props => {
     buttonFooter,
     buttonFooterProps
   };
-  const submitButtonRender = resolveSubmitButtonRender(actionParams);
-  const actionNode = resolveActionNode({ ...actionParams, submitButtonRender });
+  // 底部显隐与 Steps 内提交解耦：Steps 仅由模块 showLastSubmit 控制，且强制圆角
+  const footerSubmitButtonRender = resolveFooterSubmitButtonRender(actionParams);
+  const stepsSubmitButton = createSubmitButton(resolveSubmitButtonContent({ ...actionParams, forceProps: { shape: 'round' } }));
+  const actionNode = resolveActionNode({ ...actionParams, submitButtonRender: footerSubmitButtonRender });
 
   return renderSchemaInner(normalized, {
     preview,
@@ -187,7 +199,7 @@ export const SchemaRendererInner = withLocale(props => {
     locale,
     children,
     actionNode,
-    submitButton: createSubmitButton(submitButtonRender)
+    submitButton: stepsSubmitButton
   });
 });
 
@@ -245,8 +257,10 @@ const SchemaRenderer = withLocale(props => {
     buttonFooter,
     buttonFooterProps
   };
-  const submitButtonRender = resolveSubmitButtonRender(actionParams);
-  const actionNode = resolveActionNode({ ...actionParams, submitButtonRender });
+  // 底部显隐与 Steps 内提交解耦：Steps 仅由模块 showLastSubmit 控制，且强制圆角
+  const footerSubmitButtonRender = resolveFooterSubmitButtonRender(actionParams);
+  const stepsSubmitButton = createSubmitButton(resolveSubmitButtonContent({ ...actionParams, forceProps: { shape: 'round' } }));
+  const actionNode = resolveActionNode({ ...actionParams, submitButtonRender: footerSubmitButtonRender });
 
   return renderSchemaContent(normalized, {
     preview,
@@ -258,7 +272,7 @@ const SchemaRenderer = withLocale(props => {
     locale,
     children,
     actionNode,
-    submitButton: createSubmitButton(submitButtonRender)
+    submitButton: stepsSubmitButton
   });
 });
 

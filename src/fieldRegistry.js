@@ -1,5 +1,24 @@
 import { createElement } from 'react';
-import { Input, TextArea, Select, InputNumber, Switch, Checkbox, DatePicker, DatePickerToday, TimePicker, Cascader, TreeSelect, Rate, Slider, RadioGroup, CheckboxGroup, RadioGroupOther, CheckboxGroupOther } from '@kne/react-form-antd';
+import {
+  Input,
+  TextArea,
+  TagInput,
+  Select,
+  InputNumber,
+  Switch,
+  Checkbox,
+  DatePicker,
+  DatePickerToday,
+  TimePicker,
+  Cascader,
+  TreeSelect,
+  Rate,
+  Slider,
+  RadioGroup,
+  CheckboxGroup,
+  RadioGroupOther,
+  CheckboxGroupOther
+} from '@kne/react-form-antd';
 import { SuperSelectList, SuperSelectTableList, SuperSelectTree, SuperSelectCascader, SelectFunctionField, SelectIndustryField, SelectAddressField } from './fields/extendedFields';
 import { buildRuleString, parseRuleString } from './rulePresets';
 import { createEmptyColumn } from './schema';
@@ -38,7 +57,7 @@ const defineField = (type, definition) => {
 const FIELD_GROUPS = [
   {
     labelId: 'FieldGroupBasic',
-    types: ['Input', 'Password', 'TextArea', 'InputNumber', 'Switch', 'Checkbox', 'Rate', 'Slider']
+    types: ['Input', 'Password', 'TextArea', 'TagInput', 'InputNumber', 'Switch', 'Checkbox', 'Rate', 'Slider']
   },
   {
     labelId: 'FieldGroupSelect',
@@ -136,6 +155,15 @@ defineField('TextArea', {
   defaults: { block: true },
   hasFieldProps: true,
   valueSchema: { type: 'string' }
+});
+
+defineField('TagInput', {
+  labelId: 'FieldTypeTagInput',
+  component: TagInput,
+  defaultProps: { tokenSeparators: [' '] },
+  defaults: { block: true },
+  hasFieldProps: true,
+  valueSchema: { type: 'array', items: { type: 'string' } }
 });
 
 defineField('InputNumber', {
@@ -861,6 +889,10 @@ export const pickFieldProps = (field, definition) => {
         maxLength: props.maxLength,
         showCount: !!props.showCount
       };
+    case 'TagInput':
+      return {
+        placeholder: props.placeholder || ''
+      };
     case 'InputNumber':
       return {
         placeholder: props.placeholder || '',
@@ -931,6 +963,9 @@ const applyFieldProps = (props, values, definition) => {
       } else {
         delete props.showCount;
       }
+      break;
+    case 'TagInput':
+      setOptionalString(props, 'placeholder', values.placeholder);
       break;
     case 'InputNumber':
       setOptionalString(props, 'placeholder', values.placeholder);
