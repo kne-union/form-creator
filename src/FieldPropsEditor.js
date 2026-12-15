@@ -6,7 +6,7 @@ import { getFieldDefinition } from './fieldRegistry';
 import { LocaleInput } from './LocaleTextInput';
 import { arrangeEditorItems } from './editorLayout';
 
-const BUILTIN_PROP_TYPES = ['Input', 'Password', 'TextArea', 'InputNumber', 'Select', 'DatePicker', 'Switch', 'RadioGroup', 'CheckboxGroup', 'RadioGroupOther', 'CheckboxGroupOther'];
+const BUILTIN_PROP_TYPES = ['Input', 'Password', 'TextArea', 'TagInput', 'InputNumber', 'Select', 'DatePicker', 'Switch', 'RadioGroup', 'CheckboxGroup', 'RadioGroupOther', 'CheckboxGroupOther'];
 
 const CHOICE_OTHER_TYPES = ['RadioGroupOther', 'CheckboxGroupOther'];
 
@@ -65,6 +65,8 @@ const buildBuiltinList = (type, formatMessage) => {
           {formatMessage({ id: 'propShowCount' })}
         </Checkbox>
       ];
+    case 'TagInput':
+      return [placeholder];
     case 'InputNumber':
       return [
         placeholder,

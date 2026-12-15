@@ -147,6 +147,7 @@ const locale = {
   FieldTypeInput: 'Single-line Text',
   FieldTypePassword: 'Password',
   FieldTypeTextArea: 'Multi-line Text',
+  FieldTypeTagInput: 'Tag Input',
   FieldTypeInputNumber: 'Number',
   FieldTypeRate: 'Rate',
   FieldTypeSlider: 'Slider',

@@ -147,6 +147,7 @@ const locale = {
   FieldTypeInput: '单行文本',
   FieldTypePassword: '密码',
   FieldTypeTextArea: '多行文本',
+  FieldTypeTagInput: '标签输入',
   FieldTypeInputNumber: '数字',
   FieldTypeRate: '评分',
   FieldTypeSlider: '滑块',
